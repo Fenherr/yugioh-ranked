@@ -1,0 +1,190 @@
+// Schéma de la base. Les modèles User/Session/Account/Verification suivent le
+// format attendu par Better Auth (core + plugins username et admin).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth (Better Auth) ────────────────────────────────────────────────
+
+model User {
+  id              String    @id
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  image           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // plugin username — null tant que l'onboarding n'est pas fait (connexion OAuth)
+  username        String?   @unique
+  displayUsername String?
+
+  // plugin admin
+  role            String?   @default("user")
+  banned          Boolean?  @default(false)
+  banReason       String?
+  banExpires      DateTime?
+
+  // Classement Glicko-2
+  rating          Float     @default(1500)
+  ratingDeviation Float     @default(350)
+  volatility      Float     @default(0.06)
+  matchesPlayed   Int       @default(0)
+  wins            Int       @default(0)
+  losses          Int       @default(0)
+  lastMatchAt     DateTime?
+  queueBanUntil   DateTime? // cooldown après des ready checks ratés
+
+  sessions        Session[]
+  accounts        Account[]
+  matchesAsP1     Match[]        @relation("player1")
+  matchesAsP2     Match[]        @relation("player2")
+  ratingChanges   RatingChange[]
+
+  @@index([rating])
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ─── Matchs ────────────────────────────────────────────────────────────
+
+enum MatchStatus {
+  READY_CHECK
+  IN_PROGRESS
+  RESULT_ENTRY
+  AWAITING_CONFIRMATION
+  DISPUTED
+  COMPLETED
+  CANCELLED
+}
+
+enum MatchOutcome {
+  P1_WIN
+  P2_WIN
+  DOUBLE_LOSS
+}
+
+enum CancelReason {
+  READY_TIMEOUT
+  NO_RESULT
+  ADMIN
+}
+
+model Match {
+  id            String        @id @default(cuid())
+  player1Id     String
+  player2Id     String
+  player1       User          @relation("player1", fields: [player1Id], references: [id])
+  player2       User          @relation("player2", fields: [player2Id], references: [id])
+  status        MatchStatus   @default(READY_CHECK)
+  version       Int           @default(0) // verrou optimiste : chaque transition incrémente la version
+  player1Ready  Boolean       @default(false)
+  player2Ready  Boolean       @default(false)
+  outcome       MatchOutcome?
+  cancelReason  CancelReason?
+  score         String?       // "2-0" | "2-1"
+  diceWinnerId  String?
+  declaredById  String?
+  declaredOutcome MatchOutcome?
+  conceded      Boolean       @default(false)
+  timeExpired   Boolean       @default(false)
+  readyDeadline DateTime
+  startedAt     DateTime?
+  endsAt        DateTime?
+  phaseDeadline DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  ratingChanges RatingChange[]
+  events        MatchEvent[]
+
+  @@index([player1Id, createdAt])
+  @@index([player2Id, createdAt])
+  @@index([status])
+  @@map("match")
+}
+
+model RatingChange {
+  id           String   @id @default(cuid())
+  matchId      String
+  userId       String
+  match        Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ratingBefore Float
+  ratingAfter  Float
+  devBefore    Float
+  devAfter     Float
+  createdAt    DateTime @default(now())
+
+  @@unique([matchId, userId])
+  @@index([userId, createdAt])
+  @@map("rating_change")
+}
+
+// Journal horodaté d'un match (PV, manches, prêt, déclarations…) : preuve en cas de litige.
+model MatchEvent {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId    String?
+  type      String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([matchId, createdAt])
+  @@map("match_event")
+}

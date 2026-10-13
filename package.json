@@ -1,0 +1,26 @@
+{
+  "name": "yugioh-ranked",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n web,realtime -c yellow,cyan \"npm run dev -w web\" \"npm run dev -w realtime\"",
+    "build": "npm run build -w web",
+    "lint": "npm run lint -w web",
+    "services:up": "docker compose up -d",
+    "services:down": "docker compose down",
+    "db:generate": "npm run generate -w @ygo/db",
+    "db:migrate": "npm run migrate -w @ygo/db",
+    "db:studio": "npm run studio -w @ygo/db",
+    "postinstall": "npm run generate -w @ygo/db",
+    "test": "npm run test -w @ygo/shared && npm run test -w realtime"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "concurrently": "^10.0.6",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.4"
+  }
+}

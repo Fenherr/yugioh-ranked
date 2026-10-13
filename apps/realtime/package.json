@@ -1,0 +1,26 @@
+{
+  "name": "realtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "dotenv -e ../../.env -- tsx watch src/index.ts",
+    "start": "dotenv -e ../../.env -- tsx src/index.ts",
+    "test": "dotenv -e ../../.env -- vitest run",
+    "typecheck": "tsc --noEmit",
+    "bot": "dotenv -e ../../.env -- tsx scripts/bot.ts"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^11.0.0",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@ygo/db": "^0.0.0",
+    "@ygo/shared": "^0.0.0",
+    "bullmq": "^6.3.14",
+    "fastify": "^5.12.7",
+    "ioredis": "^5.11.1",
+    "socket.io": "^4.8.4"
+  }
+}

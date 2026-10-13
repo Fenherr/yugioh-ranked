@@ -1,0 +1,57 @@
+# Duel Arena
+
+Duels classés Yu-Gi-Oh! en remote IRL : matchmaking par rang, webcam, micro, PV et chrono. Voir [PLAN.md](PLAN.md) pour l'architecture complète.
+
+## Prérequis
+
+- Node.js 22+
+- Docker Desktop (lancé)
+
+## Démarrage
+
+```bash
+npm install
+cp .env.example .env        # puis compléter BETTER_AUTH_SECRET et ADMIN_EMAILS
+npm run services:up         # PostgreSQL (port 5433) + Redis (port 6380)
+npm run db:migrate          # crée les tables
+npm run dev                 # site http://localhost:3000 + temps réel http://localhost:4000
+```
+
+Sans `RESEND_API_KEY`, les emails (confirmation, mot de passe oublié) ne sont pas envoyés : leur lien s'affiche dans la console du serveur.
+
+## Connexion Discord / Google (optionnel)
+
+Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
+
+- **Discord** : [portail développeur](https://discord.com/developers/applications) → New Application → OAuth2. Redirect : `http://localhost:3000/api/auth/callback/discord`
+- **Google** : [console Google Cloud](https://console.cloud.google.com/apis/credentials) → Identifiants OAuth (application Web). Redirect : `http://localhost:3000/api/auth/callback/google`
+
+## Jouer seul en local (adversaire fictif)
+
+Lancez une recherche de duel dans le navigateur, puis dans un autre terminal :
+
+```bash
+npm run bot -w realtime -- <email> <mot de passe>
+```
+
+Le bot se connecte avec ce compte (email confirmé), entre en file, se déclare prêt et confirme automatiquement le résultat que vous déclarez. Ajoutez `--dispute` pour qu'il conteste.
+
+## Structure
+
+```
+apps/web          Next.js 16 : pages, auth (Better Auth), salle de match
+apps/realtime     Fastify + Socket.IO : matchmaking, machine à états des matchs, minuteurs BullMQ
+packages/shared   Code partagé : durées, machine à états, Glicko-2, appariement, contrat Socket.IO
+packages/db       Schéma Prisma 7 + client partagé
+```
+
+## Commandes utiles
+
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Site + serveur temps réel |
+| `npm test` | Tests unitaires (shared) et d'intégration (realtime, nécessite Docker) |
+| `npm run build` | Build de production |
+| `npm run lint` | ESLint |
+| `npm run db:migrate` | Applique / crée les migrations |
+| `npm run db:studio` | Explorateur de la base (Prisma Studio) |

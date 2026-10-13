@@ -1,0 +1,30 @@
+// Durées officielles d'un match (en millisecondes).
+export const TIMINGS = {
+  /** Délai pour que les deux joueurs cliquent « Prêt ». */
+  readyCheck: 2 * 60_000,
+  /** Durée du match (Bo3). */
+  match: 50 * 60_000,
+  /** Délai de saisie du résultat une fois le match terminé ou le temps écoulé. */
+  resultEntry: 5 * 60_000,
+  /** Délai laissé à l'adversaire pour confirmer ou contester une déclaration. */
+  confirmation: 5 * 60_000,
+} as const;
+
+export type Timings = { [K in keyof typeof TIMINGS]: number };
+
+export const STARTING_LP = 8000;
+export const GAMES_TO_WIN = 2;
+
+/** Anti-abus : ready checks ratés tolérés sur une heure glissante, et durée du blocage de file. */
+export const READY_FAILS_LIMIT = 3;
+export const READY_FAILS_WINDOW_MS = 60 * 60_000;
+export const QUEUE_COOLDOWN_MS = 5 * 60_000;
+
+/** Matchmaking : écart de cote accepté, qui s'élargit avec l'attente. */
+export const MATCHMAKING = {
+  tickMs: 2_000,
+  baseWindow: 100,
+  windowStep: 50,
+  windowStepEveryMs: 10_000,
+  maxWindow: 500,
+} as const;
