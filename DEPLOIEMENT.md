@@ -44,15 +44,29 @@ sudo ufw enable
 
 ## 4. Récupérer le code
 
-Le plus simple est un dépôt Git privé (GitHub, GitLab…) :
+Le code est sur le dépôt privé GitHub `Fenherr/yugioh-ranked`. Le serveur y accède avec une **clé de déploiement** (lecture seule, limitée à ce dépôt) :
 
 ```bash
+# Sur le serveur : créer la clé et afficher sa partie publique
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/duel_arena_deploy -C "deploy duel-arena"
+cat ~/.ssh/duel_arena_deploy.pub
+```
+
+Sur GitHub : dépôt → **Settings → Deploy keys → Add deploy key**, collez la clé publique (laissez « Allow write access » décoché). Puis, sur le serveur :
+
+```bash
+cat >> ~/.ssh/config <<'EOF'
+Host github-duel-arena
+  HostName github.com
+  IdentityFile ~/.ssh/duel_arena_deploy
+EOF
+
 sudo mkdir -p /opt/duel-arena && sudo chown $USER /opt/duel-arena
-git clone <url-du-depot> /opt/duel-arena
+git clone git@github-duel-arena:Fenherr/yugioh-ranked.git /opt/duel-arena
 cd /opt/duel-arena
 ```
 
-Sans dépôt distant, copiez le dossier depuis votre PC (sans `node_modules` ni `.env`), par exemple avec `scp -r`.
+Le fichier `.env` de développement n'est pas dans le dépôt (et ne doit pas l'être) : la production a sa propre configuration, créée à l'étape suivante.
 
 ## 5. Configurer
 
