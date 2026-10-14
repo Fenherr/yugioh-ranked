@@ -1,0 +1,115 @@
+// Outils partagés des tests E2E : comptes de test, connexion, mise en relation des deux joueurs.
+
+import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
+import { Client } from "pg";
+import { TEST_PLAYERS } from "./fixtures";
+
+type TestPlayer = (typeof TEST_PLAYERS)[number];
+
+async function withDb<T>(fn: (db: Client) => Promise<T>) {
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    return await fn(db);
+  } finally {
+    await db.end();
+  }
+}
+
+/** Annule tout match en cours des comptes de test et remet leurs cotes à 1500 (appariement immédiat). */
+export async function resetTestPlayers() {
+  await withDb(async (db) => {
+    const emails = TEST_PLAYERS.map((p) => p.email);
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM "user" WHERE email = ANY($1)`, [emails]);
+    if (rows.length !== TEST_PLAYERS.length) throw new Error("Comptes de test manquants : créez-les via /register.");
+    const ids = rows.map((r) => r.id);
+    await db.query(
+      `UPDATE match SET status = 'CANCELLED', "cancelReason" = 'ADMIN', "finishedAt" = now()
+       WHERE status NOT IN ('COMPLETED', 'CANCELLED') AND ("player1Id" = ANY($1) OR "player2Id" = ANY($1))`,
+      [ids],
+    );
+    await db.query(
+      `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true
+       WHERE id = ANY($1)`,
+      [ids],
+    );
+  });
+}
+
+/** Cote actuelle d'un compte de test. */
+export async function ratingOf(player: TestPlayer) {
+  return withDb(async (db) => {
+    const { rows } = await db.query<{ rating: number }>(`SELECT rating FROM "user" WHERE email = $1`, [player.email]);
+    return rows[0].rating;
+  });
+}
+
+async function signedInPage(context: BrowserContext, player: TestPlayer, baseURL: string) {
+  const response = await context.request.post("/api/auth/sign-in/email", {
+    data: { email: player.email, password: player.password },
+    headers: { origin: baseURL },
+  });
+  expect(response.ok(), `connexion de ${player.username}`).toBeTruthy();
+  const page = await context.newPage();
+  page.on("dialog", (dialog) => dialog.accept()); // confirmations (manche perdue, abandon…)
+  page.on("console", (message) => {
+    if (message.type() === "warning" || message.type() === "error") console.log(`[${player.username}] ${message.text()}`);
+  });
+  return page;
+}
+
+export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
+
+/** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
+export async function matchDuelists(browser: Browser, baseURL: string): Promise<Duelists> {
+  await resetTestPlayers();
+  const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+  const p1 = await signedInPage(contexts[0], TEST_PLAYERS[0], baseURL);
+  const p2 = await signedInPage(contexts[1], TEST_PLAYERS[1], baseURL);
+
+  for (const page of [p1, p2]) {
+    await page.goto("/play");
+    await page.getByRole("button", { name: "Chercher un duel" }).click();
+  }
+  await Promise.all([p1.waitForURL(/\/match\//), p2.waitForURL(/\/match\//)]);
+  expect(p1.url()).toBe(p2.url());
+
+  return { p1, p2, close: async () => void (await Promise.all(contexts.map((c) => c.close()))) };
+}
+
+/** Les deux joueurs se déclarent prêts (dès que leur caméra est active) : le duel commence. */
+export async function readyBoth({ p1, p2 }: Duelists) {
+  for (const page of [p1, p2]) await page.getByRole("button", { name: "Je suis prêt" }).click();
+  for (const page of [p1, p2]) await expect(page.getByRole("heading", { name: "Duel en cours" })).toBeVisible();
+}
+
+/** Déclare une victoire via la boîte de dialogue (le score est pré-rempli si les manches ont été saisies). */
+export async function declareVictory(page: Page, score?: "2-0" | "2-1") {
+  await page.getByRole("button", { name: "Déclarer ma victoire" }).click();
+  if (score) await page.getByRole("button", { name: score.replace("-", " - ") }).click();
+  await page.getByRole("button", { name: "Moi" }).click();
+  await page.getByRole("button", { name: "Valider" }).click();
+}
+
+/** État de la vidéo distante (premier <video> de la salle), détaillé pour diagnostiquer un échec. */
+export async function remoteVideo(page: Page) {
+  return page
+    .locator("video")
+    .first()
+    .evaluate((video: HTMLVideoElement) => ({
+      playing: video.videoWidth > 0 && !video.paused,
+      paused: video.paused,
+      readyState: video.readyState,
+      tracks: ((video.srcObject as MediaStream | null)?.getTracks() ?? []).map((t) => `${t.kind}:${t.readyState}`),
+      overlay: video.parentElement?.innerText.slice(0, 80) ?? "",
+    }));
+}
+
+export async function expectRemoteVideoPlaying(page: Page, message = "vidéo de l'adversaire") {
+  await expect.poll(async () => JSON.stringify(await remoteVideo(page)), { message }).toContain('"playing":true');
+}
+
+/** Variation de cote affichée sur l'écran de fin (ex. « +87 » → 87). */
+export async function shownRatingDelta(page: Page) {
+  return Number(await page.getByLabel(/^Variation de cote/).getAttribute("data-delta"));
+}

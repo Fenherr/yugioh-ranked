@@ -13,6 +13,21 @@ export type RealtimeConfig = {
   turn: TurnConfig;
 };
 
+/**
+ * Durées surchargées par MATCH_TIMINGS (ex. « readyCheck=8000,match=15000 »), pour les tests E2E uniquement.
+ * Ignoré en production.
+ */
+function timingsFromEnv(): Timings {
+  const timings: Timings = { ...TIMINGS };
+  const raw = process.env.MATCH_TIMINGS;
+  if (!raw || process.env.NODE_ENV === "production") return timings;
+  for (const pair of raw.split(",")) {
+    const [key, value] = pair.split("=").map((v) => v.trim());
+    if (key in timings && Number(value) > 0) timings[key as keyof Timings] = Number(value);
+  }
+  return timings;
+}
+
 const list = (value: string | undefined) =>
   (value ?? "")
     .split(",")
@@ -24,8 +39,8 @@ export function loadConfig(): RealtimeConfig {
     port: Number(process.env.REALTIME_PORT ?? 4000),
     webUrl: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
     redisUrl: process.env.REDIS_URL ?? "redis://localhost:6379",
-    redisPrefix: "ygo",
-    timings: { ...TIMINGS },
+    redisPrefix: process.env.REDIS_PREFIX || "ygo",
+    timings: timingsFromEnv(),
     matchmakingTickMs: MATCHMAKING.tickMs,
     turn: {
       stunUrls: list(process.env.STUN_URLS ?? "stun:stun.l.google.com:19302"),

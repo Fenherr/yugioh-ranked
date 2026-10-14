@@ -209,3 +209,15 @@ Toutes les questions ont été tranchées et intégrées au §1. Pas de domaine 
 | 5 | Classement, profils, historique, statistiques du dé | Pages remplies avec des données de seed |
 | 6 | Panneau admin, anti-abus, finitions UI | Résolution de litige de bout en bout |
 | 7 | Déploiement : Dockerfiles, Caddy, coturn en prod, guide d'installation | Un `docker compose up` sur un VPS suffit à tout lancer |
+
+## 11. Avancement
+
+| Étape | État |
+|---|---|
+| 1. Socle et authentification | ✅ |
+| 2. Temps réel, matchmaking, machine à états, minuteurs (+ Glicko-2) | ✅ |
+| 3. Salle de match : WebRTC, micro, PV, manches | ✅ |
+| 4. Résultats et tests E2E à deux navigateurs | ✅ |
+| 5. Classement, profils, historique | ⏳ |
+| 6. Administration (litiges, bans), finitions | ⏳ |
+| 7. Déploiement | ⏳ |

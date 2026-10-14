@@ -36,14 +36,21 @@ npm run bot -w realtime -- <email> <mot de passe>
 
 Le bot se connecte avec ce compte (email confirmé), entre en file, se déclare prêt et confirme automatiquement le résultat que vous déclarez. Ajoutez `--dispute` pour qu'il conteste.
 
-## Test à deux navigateurs (webcams simulées)
+## Tests de bout en bout (deux navigateurs, webcams simulées)
 
 ```bash
 npx playwright install chromium   # une seule fois
 npm run test:e2e
 ```
 
-Joue un duel complet entre `testeur1` et `testeur2` (comptes de `apps/web/e2e/fixtures.ts`) : matchmaking, vidéo WebRTC dans les deux sens, micro coupé, PV, rechargement de page en plein match, manches, déclaration et confirmation. Les serveurs de dev sont réutilisés s'ils tournent, sinon démarrés.
+Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affrontent dans deux navigateurs Chromium isolés. Deux projets :
+
+| Projet | Serveurs | Scénarios |
+|---|---|---|
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon |
+| `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
+
+Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.
 
 ## WebRTC en production (TURN)
 

@@ -451,7 +451,11 @@ function ResultPanel({ match, me }: { match: PublicMatch; me: PublicPlayer }) {
     >
       {change && (
         <div className="flex items-baseline gap-2 font-mono tabular-nums">
-          <span className={cn("text-2xl font-semibold", delta >= 0 ? "text-primary" : "text-destructive")}>
+          <span
+            data-delta={delta}
+            aria-label={`Variation de cote : ${delta >= 0 ? "+" : ""}${delta}`}
+            className={cn("text-2xl font-semibold", delta >= 0 ? "text-primary" : "text-destructive")}
+          >
             {delta >= 0 ? "+" : ""}
             {delta}
           </span>

@@ -10,7 +10,7 @@ export const TIMINGS = {
   confirmation: 5 * 60_000,
 } as const;
 
-export type Timings = { [K in keyof typeof TIMINGS]: number };
+export type Timings = { -readonly [K in keyof typeof TIMINGS]: number };
 
 export const STARTING_LP = 8000;
 export const GAMES_TO_WIN = 2;
