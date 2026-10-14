@@ -28,7 +28,7 @@ export default defineConfig({
   },
   projects: [
     // Durées réelles, sur le serveur de dev.
-    { name: "duel", testMatch: /duel\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
+    { name: "duel", testMatch: /(duel|profile)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],

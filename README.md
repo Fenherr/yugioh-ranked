@@ -36,6 +36,16 @@ npm run bot -w realtime -- <email> <mot de passe>
 
 Le bot se connecte avec ce compte (email confirmé), entre en file, se déclare prêt et confirme automatiquement le résultat que vous déclarez. Ajoutez `--dispute` pour qu'il conteste.
 
+## Données de démonstration
+
+Pour peupler le classement et les profils (30 joueurs fictifs `@demo.test`, ~400 matchs simulés avec un vrai calcul Glicko-2) :
+
+```bash
+npm run seed:demo -w realtime
+```
+
+Pour les supprimer : `npm run seed:demo -w realtime -- --reset`. Ces joueurs n'ont pas de mot de passe et ne peuvent pas se connecter.
+
 ## Tests de bout en bout (deux navigateurs, webcams simulées)
 
 ```bash
@@ -47,7 +57,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

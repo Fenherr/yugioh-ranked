@@ -1,0 +1,175 @@
+import { PLACEMENT_MATCHES, TIERS, type TierName } from "@ygo/shared";
+import { Trophy } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { TierBadge } from "@/components/tier-badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { getSession } from "@/lib/session";
+import { getLeaderboard, getRank, parsePage, parseTier } from "@/lib/stats";
+import { cn } from "@/lib/utils";
+import { prisma } from "@ygo/db";
+
+export const metadata: Metadata = { title: "Classement" };
+
+export default function LeaderboardPage({ searchParams }: PageProps<"/leaderboard">) {
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-10">
+      <div>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <Trophy className="size-6 text-primary" /> Classement
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Cote Glicko-2. Les joueurs apparaissent après leurs {PLACEMENT_MATCHES} matchs de placement.
+        </p>
+      </div>
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-muted" />}>
+        <Leaderboard searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Leaderboard({ searchParams }: { searchParams: PageProps<"/leaderboard">["searchParams"] }) {
+  const params = await searchParams;
+  const tier = parseTier(params.tier);
+  const page = parsePage(params.page);
+  const [{ rows, pages, total }, session] = await Promise.all([getLeaderboard(page, tier), getSession()]);
+
+  const href = (next: { tier?: TierName | null; page?: number }) => {
+    const query = new URLSearchParams();
+    const t = next.tier === undefined ? tier : next.tier;
+    if (t) query.set("tier", t);
+    if ((next.page ?? 1) > 1) query.set("page", String(next.page));
+    const qs = query.toString();
+    return qs ? `/leaderboard?${qs}` : "/leaderboard";
+  };
+
+  return (
+    <>
+      {session?.user.username && <MyPosition userId={session.user.id} username={session.user.username} />}
+
+      <nav aria-label="Filtrer par palier" className="flex flex-wrap gap-2">
+        <FilterLink href={href({ tier: null })} active={tier === null}>
+          Tous
+        </FilterLink>
+        {[...TIERS].reverse().map((t) => (
+          <FilterLink key={t.name} href={href({ tier: t.name })} active={tier === t.name}>
+            {t.name}
+          </FilterLink>
+        ))}
+      </nav>
+
+      {rows.length === 0 ? (
+        <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">
+          {tier ? `Aucun joueur au palier ${tier} pour l'instant.` : "Personne n'est encore classé : à vous de jouer !"}
+        </p>
+      ) : (
+        <div className="overflow-hidden rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="w-14 px-3 py-2 text-right">
+                  #
+                </th>
+                <th scope="col" className="px-3 py-2">
+                  Joueur
+                </th>
+                <th scope="col" className="px-3 py-2 max-sm:hidden">
+                  Palier
+                </th>
+                <th scope="col" className="px-3 py-2 text-right">
+                  Cote
+                </th>
+                <th scope="col" className="px-3 py-2 text-right max-sm:hidden">
+                  V / D
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const isMe = row.username === session?.user.username;
+                return (
+                  <tr key={row.username} className={cn("border-t", isMe && "bg-primary/10")}>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{row.rank}</td>
+                    <td className="px-3 py-2">
+                      <Link href={`/profile/${row.username}`} className="flex items-center gap-2 hover:underline">
+                        <Avatar className="size-6">
+                          {row.image && <AvatarImage src={row.image} alt="" />}
+                          <AvatarFallback className="text-[10px]">{row.displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <span className="truncate font-medium">{row.displayName}</span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 max-sm:hidden">
+                      <TierBadge tier={row.tier} />
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{row.rating}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground max-sm:hidden">
+                      {row.wins} / {row.losses}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pages > 1 && (
+        <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">
+            Page {page} / {pages} · {total} joueurs
+          </span>
+          <div className="flex gap-2">
+            {page > 1 && (
+              <Link href={href({ page: page - 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Précédent
+              </Link>
+            )}
+            {page < pages && (
+              <Link href={href({ page: page + 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Suivant
+              </Link>
+            )}
+          </div>
+        </nav>
+      )}
+    </>
+  );
+}
+
+function FilterLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "rounded-full border px-3 py-1 text-sm transition-colors hover:bg-muted",
+        active && "border-primary bg-primary/10 text-foreground",
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+async function MyPosition({ userId, username }: { userId: string; username: string }) {
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { rating: true, matchesPlayed: true } });
+  if (!me) return null;
+  const rank = await getRank(me);
+  return (
+    <Link
+      href={`/profile/${username}`}
+      className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm hover:bg-primary/10"
+    >
+      <span>Votre position</span>
+      <span className="font-mono font-semibold tabular-nums">
+        {rank
+          ? `#${rank} · ${Math.round(me.rating)}`
+          : `En placement (${me.matchesPlayed}/${PLACEMENT_MATCHES} matchs)`}
+      </span>
+    </Link>
+  );
+}

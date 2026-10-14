@@ -8,7 +8,8 @@
     "start": "dotenv -e ../../.env -- tsx src/index.ts",
     "test": "dotenv -e ../../.env -- vitest run",
     "typecheck": "tsc --noEmit",
-    "bot": "dotenv -e ../../.env -- tsx scripts/bot.ts"
+    "bot": "dotenv -e ../../.env -- tsx scripts/bot.ts",
+    "seed:demo": "dotenv -e ../../.env -- tsx scripts/seed-demo.ts"
   },
   "devDependencies": {
     "dotenv-cli": "^11.0.0",

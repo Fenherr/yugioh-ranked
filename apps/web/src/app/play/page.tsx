@@ -1,10 +1,12 @@
 import { prisma } from "@ygo/db";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
+import Link from "next/link";
+import { TierBadge } from "@/components/tier-badge";
 import { requireUser } from "@/lib/session";
+import { getRank } from "@/lib/stats";
 import { QueuePanel } from "./queue-panel";
 
 export const metadata: Metadata = { title: "Jouer" };
@@ -26,16 +28,20 @@ async function PlayerDashboard() {
     select: { displayUsername: true, username: true, rating: true, matchesPlayed: true, wins: true, losses: true },
   });
   const tier = tierFor(player.rating, player.matchesPlayed);
+  const rank = await getRank(player);
   const placementLeft = Math.max(0, PLACEMENT_MATCHES - player.matchesPlayed);
 
   return (
     <>
       <Card>
         <CardHeader>
-          <CardDescription>Duelliste</CardDescription>
-          <CardTitle className="flex items-center gap-3 text-2xl">
+          <CardDescription>Duelliste{rank ? ` · #${rank} au classement` : ""}</CardDescription>
+          <CardTitle className="flex flex-wrap items-center gap-3 text-2xl">
             {player.displayUsername ?? player.username}
-            <Badge variant="secondary">{tier}</Badge>
+            <TierBadge tier={tier} />
+            <Link href={`/profile/${player.username}`} className="ml-auto text-sm font-normal text-primary hover:underline">
+              Voir mon profil
+            </Link>
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-3 gap-4 text-center">
