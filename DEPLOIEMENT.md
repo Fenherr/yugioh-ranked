@@ -20,9 +20,12 @@ Chez votre registrar, créez un enregistrement **A** (et **AAAA** si le serveur 
 
 | Type | Nom | Valeur |
 |---|---|---|
-| A | `duel` (ou `@`) | IP du serveur |
+| A | `@` (domaine nu, ex. `duelarena.fr`) | IP du serveur |
+| CNAME | `www` | le domaine nu (ex. `duelarena.fr.`) |
 
-Vérifiez avant de continuer : `ping duel.mondomaine.fr` doit répondre avec l'IP du serveur.
+**Supprimez tout autre enregistrement A / AAAA** pour `@` et `www` (beaucoup de registrars créent par défaut un enregistrement vers leur page de « parking ») : Let's Encrypt pourrait sinon contacter cette autre adresse et refuser le certificat.
+
+Vérifiez avant de lancer le site, depuis votre PC : `nslookup mondomaine.fr 8.8.8.8` doit renvoyer **uniquement** l'IP du serveur. Après une modification DNS, attendez la durée du TTL (souvent 5 à 60 min) avant le premier lancement.
 
 ## 3. Préparer le serveur
 
@@ -123,6 +126,6 @@ gunzip -c backups/duel-AAAAMMJJ-HHMMSS.sql.gz | \
 
 ## 9. En cas de problème
 
-- **Pas de certificat HTTPS** : le domaine doit pointer vers le serveur et les ports 80/443 être ouverts. `logs caddy` indique la cause.
+- **Pas de certificat HTTPS** (`ERR_SSL_PROTOCOL_ERROR`) : le domaine doit pointer **uniquement** vers le serveur et les ports 80/443 être ouverts. `logs caddy` indique la cause : si l'erreur cite une autre IP que celle du serveur, un ancien enregistrement DNS (parking) traîne encore — corrigez-le, attendez le TTL, puis `restart caddy` pour relancer la demande de certificat.
 - **La webcam de l'adversaire ne s'affiche pas** chez certains joueurs (4G, réseaux d'entreprise) : c'est le cas que résout le relais TURN — vérifiez qu'il tourne (`ps`, service `coturn`) et que `TURN_URLS` est rempli. Test : [Trickle ICE](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/) doit afficher des candidats `relay`.
 - **Erreur au démarrage de `web` ou `realtime`** : `logs migrate` (base inaccessible ?) puis `logs web realtime`.

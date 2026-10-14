@@ -3,6 +3,12 @@
 	email {$ACME_EMAIL:admin@example.com}
 }
 
+# « www. » redirige vers l'adresse principale (avec son propre certificat) : le site, les cookies de
+# session et le temps réel fonctionnent ainsi sur une seule origine. Nécessite un enregistrement DNS pour www.
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
 {$SITE_DOMAIN} {
 	encode zstd gzip
 
