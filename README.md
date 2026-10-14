@@ -36,6 +36,25 @@ npm run bot -w realtime -- <email> <mot de passe>
 
 Le bot se connecte avec ce compte (email confirmé), entre en file, se déclare prêt et confirme automatiquement le résultat que vous déclarez. Ajoutez `--dispute` pour qu'il conteste.
 
+## Test à deux navigateurs (webcams simulées)
+
+```bash
+npx playwright install chromium   # une seule fois
+npm run test:e2e
+```
+
+Joue un duel complet entre `testeur1` et `testeur2` (comptes de `apps/web/e2e/fixtures.ts`) : matchmaking, vidéo WebRTC dans les deux sens, micro coupé, PV, rechargement de page en plein match, manches, déclaration et confirmation. Les serveurs de dev sont réutilisés s'ils tournent, sinon démarrés.
+
+## WebRTC en production (TURN)
+
+En local, la connexion vidéo est directe. En production, certains réseaux (4G, entreprises) bloquent les connexions directes : un relais TURN est alors nécessaire. Sur le serveur Linux :
+
+```bash
+docker compose --profile turn up -d
+```
+
+puis renseigner `TURN_URLS` (ex. `turn:votre-domaine:3478`) et `TURN_SECRET` dans `.env`. Les identifiants TURN donnés aux joueurs sont temporaires (6 h).
+
 ## Structure
 
 ```
@@ -51,6 +70,7 @@ packages/db       Schéma Prisma 7 + client partagé
 |---|---|
 | `npm run dev` | Site + serveur temps réel |
 | `npm test` | Tests unitaires (shared) et d'intégration (realtime, nécessite Docker) |
+| `npm run test:e2e` | Duel complet à deux navigateurs (Playwright) |
 | `npm run build` | Build de production |
 | `npm run lint` | ESLint |
 | `npm run db:migrate` | Applique / crée les migrations |

@@ -1,6 +1,16 @@
 "use client";
 
-import type { ActionError, ClientToServerEvents, MatchOutcome, PublicMatch, PublicPlayer } from "@ygo/shared";
+import {
+  type ActionError,
+  type ClientToServerEvents,
+  type LiveCommand,
+  liveWinner,
+  type MatchOutcome,
+  type PublicMatch,
+  type PublicPlayer,
+  type Score,
+  type Slot,
+} from "@ygo/shared";
 import { Check, Clock, Flag, Gavel, Hourglass, Loader2, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -8,11 +18,21 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { useLocalMedia } from "@/lib/media";
+import { usePeerConnection } from "@/lib/peer";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
+import { cn } from "@/lib/utils";
 import { DeclareDialog } from "./declare-dialog";
+import { MyLp, OpponentLp, ScoreBar } from "./lp-panel";
+import { LocalPreview, RemoteVideo } from "./video-stage";
 
-type MatchEvent = Exclude<keyof ClientToServerEvents, "session:get" | "queue:join" | "queue:leave" | "match:join">;
+type MatchEvent = Exclude<
+  keyof ClientToServerEvents,
+  "session:get" | "queue:join" | "queue:leave" | "match:join" | "live:action" | "rtc:ice-servers" | "rtc:signal"
+>;
+
+/** Phases pendant lesquelles caméras et micros restent actifs. */
+const MEDIA_STATUSES: PublicMatch["status"][] = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"];
 
 const PHASE_LABELS: Record<PublicMatch["status"], string> = {
   READY_CHECK: "En attente des joueurs",
@@ -65,6 +85,43 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     },
     [socket, matchId],
   );
+
+  const sendLive = useCallback(
+    async (command: LiveCommand) => {
+      const response = await socket.emitWithAck("live:action", { matchId, command });
+      if (!response.ok) toast.error(actionErrorMessage(response.error));
+      return response.ok;
+    },
+    [socket, matchId],
+  );
+
+  // Les hooks média sont appelés avant tout retour anticipé (règles des hooks).
+  const mySlot: Slot = match?.players[1].id === userId ? 1 : 0;
+  const opponentId = match?.players[mySlot === 0 ? 1 : 0].id ?? "";
+  const mediaActive = match !== null && MEDIA_STATUSES.includes(match.status);
+  const media = useLocalMedia(mediaActive);
+  const peer = usePeerConnection({
+    socket,
+    connected,
+    matchId,
+    opponentId,
+    polite: mySlot === 1,
+    localStream: media.stream,
+    micMuted: media.micMuted,
+    enabled: mediaActive && opponentId !== "",
+  });
+
+  // Raccourci clavier M : couper / rétablir le micro (hors saisie de texte).
+  const { toggleMic } = media;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "m" || event.key === "M") toggleMic();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleMic]);
 
   if (error) {
     return (
@@ -123,10 +180,42 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PlayerCard player={me} label="Vous" showReady={match.status === "READY_CHECK"} />
-        <PlayerCard player={opponent} label="Adversaire" showReady={match.status === "READY_CHECK"} />
-      </div>
+      {mediaActive ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <RemoteVideo
+              stream={peer.remoteStream}
+              status={peer.status}
+              present={peer.opponentPresent}
+              remoteMedia={peer.remoteMedia}
+              opponentName={opponent.username}
+            />
+          </div>
+          <div className="flex flex-col gap-4">
+            <LocalPreview media={media} />
+            {/* Sur mobile, pendant le duel, le bandeau de score suffit à identifier les joueurs. */}
+            <div className={cn("flex flex-col gap-4", match.status !== "READY_CHECK" && "max-lg:hidden")}>
+              <PlayerCard player={me} label="Vous" showReady={match.status === "READY_CHECK"} />
+              <PlayerCard player={opponent} label="Adversaire" showReady={match.status === "READY_CHECK"} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <PlayerCard player={me} label="Vous" showReady={false} />
+          <PlayerCard player={opponent} label="Adversaire" showReady={false} />
+        </div>
+      )}
+
+      {match.status !== "READY_CHECK" && match.status !== "CANCELLED" && (
+        <div className="flex flex-col gap-4">
+          <ScoreBar live={match.live} mySlot={mySlot} myName={me.username} opponentName={opponent.username} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <MyLp live={match.live} slot={mySlot} send={sendLive} disabled={match.status !== "IN_PROGRESS"} />
+            <OpponentLp live={match.live} slot={mySlot === 0 ? 1 : 0} name={opponent.username} />
+          </div>
+        </div>
+      )}
 
       {!connected && (
         <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -134,7 +223,15 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
         </p>
       )}
 
-      <PhasePanel match={match} me={me} opponent={opponent} act={act} pending={pending} />
+      <PhasePanel
+        match={match}
+        me={me}
+        opponent={opponent}
+        act={act}
+        pending={pending}
+        cameraReady={media.stream !== null}
+        suggestedScore={suggestedScore(match, mySlot)}
+      />
     </div>
   );
 }
@@ -169,29 +266,50 @@ type PanelProps = {
   opponent: PublicPlayer;
   act: (event: MatchEvent, extra?: Record<string, unknown>) => Promise<boolean>;
   pending: boolean;
+  cameraReady: boolean;
+  /** Score du Bo3 si les PV saisis en jeu désignent le joueur comme vainqueur. */
+  suggestedScore: Score | null;
 };
 
-function PhasePanel({ match, me, opponent, act, pending }: PanelProps) {
+/** « 2-0 » / « 2-1 » si le score saisi en jeu fait de ce joueur le vainqueur du Bo3. */
+function suggestedScore(match: PublicMatch, mySlot: Slot): Score | null {
+  if (liveWinner(match.live) !== mySlot) return null;
+  return match.live.games[mySlot === 0 ? 1 : 0] === 0 ? "2-0" : "2-1";
+}
+
+function PhasePanel({ match, me, opponent, act, pending, cameraReady, suggestedScore }: PanelProps) {
   switch (match.status) {
     case "READY_CHECK":
       return (
         <Panel
           title={me.ready ? "En attente de votre adversaire" : "Êtes-vous prêt ?"}
-          text="Vérifiez votre caméra et votre terrain. Le chrono de 50 minutes démarre dès que les deux joueurs sont prêts. Sans réponse des deux sous 2 minutes, le match est annulé sans perte de points."
+          text="Placez votre caméra au-dessus de votre terrain et vérifiez que votre adversaire le voit bien. Le chrono de 50 minutes démarre dès que les deux joueurs sont prêts. Sans réponse des deux sous 2 minutes, le match est annulé sans perte de points."
         >
-          <Button size="lg" disabled={me.ready || pending} onClick={() => act("match:ready")}>
+          <Button size="lg" disabled={me.ready || pending || !cameraReady} onClick={() => act("match:ready")}>
             <Check /> {me.ready ? "Vous êtes prêt" : "Je suis prêt"}
           </Button>
+          {!cameraReady && <p className="text-sm text-muted-foreground">Activez votre caméra pour pouvoir vous déclarer prêt.</p>}
         </Panel>
       );
 
     case "IN_PROGRESS":
       return (
         <Panel
-          title="Bon duel !"
-          text="Dès que vous avez remporté deux manches, déclarez votre victoire. Votre adversaire devra la confirmer."
+          title={suggestedScore ? `Vous remportez le Bo3 ${suggestedScore} !` : "Bon duel !"}
+          text={
+            suggestedScore
+              ? "Déclarez votre victoire : votre adversaire devra la confirmer."
+              : "Dès que vous avez remporté deux manches, déclarez votre victoire. Votre adversaire devra la confirmer."
+          }
         >
-          <DeclareDialog me={me} opponent={opponent} mode="WIN" onSubmit={(p) => act("match:declare", p)} disabled={pending} />
+          <DeclareDialog
+            me={me}
+            opponent={opponent}
+            mode="WIN"
+            defaultScore={suggestedScore}
+            onSubmit={(p) => act("match:declare", p)}
+            disabled={pending}
+          />
           <ConfirmButton
             variant="outline"
             icon={<Flag />}
@@ -221,7 +339,14 @@ function PhasePanel({ match, me, opponent, act, pending }: PanelProps) {
               : "Le gagnant déclare sa victoire. Sans saisie sous 5 minutes, le match est annulé."
           }
         >
-          <DeclareDialog me={me} opponent={opponent} mode="WIN" onSubmit={(p) => act("match:declare", p)} disabled={pending} />
+          <DeclareDialog
+            me={me}
+            opponent={opponent}
+            mode="WIN"
+            defaultScore={suggestedScore}
+            onSubmit={(p) => act("match:declare", p)}
+            disabled={pending}
+          />
           {match.timeExpired && (
             <DeclareDialog
               me={me}

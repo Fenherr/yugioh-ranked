@@ -83,6 +83,9 @@ const ERRORS: Record<ActionError, string> = {
   IN_MATCH: "Vous avez déjà un match en cours.",
   QUEUE_COOLDOWN: "Trop de « Prêt » manqués : vous pourrez rejouer dans quelques minutes.",
   PROFILE_INCOMPLETE: "Confirmez votre email et choisissez un pseudo avant de jouer.",
+  INVALID_LP: "Valeur de PV invalide.",
+  NOTHING_TO_UNDO: "Rien à annuler.",
+  MATCH_DECIDED: "Le Bo3 est déjà joué : déclarez le résultat.",
 };
 
 export function actionErrorMessage(error: ActionError) {

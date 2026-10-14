@@ -133,6 +133,8 @@ model Match {
   version       Int           @default(0) // verrou optimiste : chaque transition incrémente la version
   player1Ready  Boolean       @default(false)
   player2Ready  Boolean       @default(false)
+  live          Json?         // PV, manches et historique (voir @ygo/shared/live) ; null = début de match
+  liveVersion   Int           @default(0) // verrou optimiste propre à l'état en jeu
   outcome       MatchOutcome?
   cancelReason  CancelReason?
   score         String?       // "2-0" | "2-1"

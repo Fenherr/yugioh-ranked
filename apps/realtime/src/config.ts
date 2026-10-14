@@ -1,4 +1,5 @@
 import { MATCHMAKING, TIMINGS, type Timings } from "@ygo/shared";
+import type { TurnConfig } from "./turn.ts";
 
 export type RealtimeConfig = {
   port: number;
@@ -9,7 +10,14 @@ export type RealtimeConfig = {
   redisPrefix: string;
   timings: Timings;
   matchmakingTickMs: number;
+  turn: TurnConfig;
 };
+
+const list = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
 
 export function loadConfig(): RealtimeConfig {
   return {
@@ -19,5 +27,11 @@ export function loadConfig(): RealtimeConfig {
     redisPrefix: "ygo",
     timings: { ...TIMINGS },
     matchmakingTickMs: MATCHMAKING.tickMs,
+    turn: {
+      stunUrls: list(process.env.STUN_URLS ?? "stun:stun.l.google.com:19302"),
+      turnUrls: list(process.env.TURN_URLS),
+      turnSecret: process.env.TURN_SECRET || null,
+      ttlSeconds: 6 * 60 * 60,
+    },
   };
 }

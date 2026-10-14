@@ -8,7 +8,8 @@
   },
   "scripts": {
     "generate": "prisma generate",
-    "migrate": "prisma migrate dev && prisma generate",
+    "migrate": "prisma migrate dev",
+    "postmigrate": "prisma generate",
     "studio": "prisma studio"
   },
   "dependencies": {

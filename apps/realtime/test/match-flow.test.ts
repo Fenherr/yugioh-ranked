@@ -34,6 +34,7 @@ beforeAll(async () => {
       redisPrefix: `test-${RUN_ID}`,
       timings: { readyCheck: PHASE_MS, match: PHASE_MS, resultEntry: PHASE_MS, confirmation: PHASE_MS },
       matchmakingTickMs: 100,
+      turn: { stunUrls: ["stun:stun.example.test:3478"], turnUrls: ["turn:turn.example.test:3478"], turnSecret: "secret", ttlSeconds: 60 },
     },
     fakeAuth,
   );
@@ -250,5 +251,97 @@ describe("flux complet d'un match", () => {
     expect(found).toBe(false);
     expect(await a.emitWithAck("queue:leave")).toEqual({ ok: true, data: { inQueue: false } });
     await b.emitWithAck("queue:leave");
+  });
+});
+
+describe("en jeu : PV, manches, présence et WebRTC", () => {
+  /** Match démarré avec un chrono long, pour ne pas expirer pendant le test. */
+  async function startedMatch() {
+    const players = await matchTwoPlayers();
+    await readyBoth(players.matchId, players.p1, players.p2);
+    return players;
+  }
+
+  it("chaque joueur modifie ses propres PV, l'adversaire les voit en direct", async () => {
+    const { matchId, p1, p2 } = await startedMatch();
+    const seen = waitForState(p2, (m) => m.live.lp[0] === 6500);
+    expect(await p1.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "delta", amount: -1500 } } })).toEqual({ ok: true });
+    const state = await seen;
+    expect(state.live.lp).toEqual([6500, 8000]);
+    expect(state.live.history).toMatchObject([{ slot: 0, before: 8000, after: 6500 }]);
+
+    const halved = waitForState(p1, (m) => m.live.lp[1] === 4000);
+    await p2.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "halve" } } });
+    expect((await halved).live.lp).toEqual([6500, 4000]);
+
+    const undone = waitForState(p2, (m) => m.live.lp[0] === 8000);
+    await p1.emitWithAck("live:action", { matchId, command: { type: "LP_UNDO" } });
+    await undone;
+  });
+
+  it("manches : défaite concédée, nouvelle manche à 8000, puis 2-0", async () => {
+    const { matchId, p1, p2 } = await startedMatch();
+    await p1.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "set", value: 0 } } });
+    const game2 = waitForState(p1, (m) => m.live.game === 2);
+    await p1.emitWithAck("live:action", { matchId, command: { type: "GAME_LOST" } });
+    expect((await game2).live).toMatchObject({ games: [0, 1], lp: [8000, 8000] });
+
+    const decided = waitForState(p1, (m) => m.live.games[1] === 2);
+    await p1.emitWithAck("live:action", { matchId, command: { type: "GAME_LOST" } });
+    await decided;
+    expect(await p1.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "delta", amount: -100 } } })).toMatchObject({
+      ok: false,
+      error: "MATCH_DECIDED",
+    });
+  });
+
+  it("refuse les commandes invalides et les PV hors duel", async () => {
+    const { matchId, p1 } = await matchTwoPlayers();
+    expect(await p1.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "set", value: 5000 } } })).toMatchObject({
+      ok: false,
+      error: "WRONG_STATUS",
+    });
+    const bogus = { type: "HACK" } as unknown as Parameters<ClientToServerEvents["live:action"]>[0]["command"];
+    expect(await p1.emitWithAck("live:action", { matchId, command: bogus })).toMatchObject({ ok: false, error: "INVALID_LP" });
+  });
+
+  it("présence et relais de signalisation entre les deux joueurs uniquement", async () => {
+    const ids = [await createPlayer(), await createPlayer()];
+    const [a, b] = await Promise.all(ids.map(connect));
+    const found = new Promise<string>((resolve) => a.once("match:found", ({ matchId }) => resolve(matchId)));
+    await a.emitWithAck("queue:join");
+    await b.emitWithAck("queue:join");
+    const matchId = await found;
+
+    const aSeesB = new Promise((resolve) => a.on("rtc:peer", (p) => p.userId === ids[1] && p.present && resolve(p)));
+    await a.emitWithAck("match:join", { matchId });
+    const bSeesA = new Promise((resolve) => b.on("rtc:peer", (p) => p.userId === ids[0] && p.present && resolve(p)));
+    await b.emitWithAck("match:join", { matchId });
+    await Promise.all([aSeesB, bSeesA]);
+
+    const relayed = new Promise((resolve) => b.once("rtc:signal", resolve));
+    a.emit("rtc:signal", { matchId, signal: { kind: "description", description: { type: "offer", sdp: "v=0" } } });
+    expect(await relayed).toEqual({ matchId, from: ids[0], signal: { kind: "description", description: { type: "offer", sdp: "v=0" } } });
+
+    // Un intrus qui n'a pas rejoint la salle ne peut rien relayer.
+    const intruder = await connect(await createPlayer());
+    let leaked = false;
+    b.once("rtc:signal", () => (leaked = true));
+    intruder.emit("rtc:signal", { matchId, signal: { kind: "restart" } });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(leaked).toBe(false);
+
+    const bLeft = new Promise((resolve) => a.on("rtc:peer", (p) => p.userId === ids[1] && !p.present && resolve(p)));
+    b.disconnect();
+    await bLeft;
+  });
+
+  it("fournit STUN + identifiants TURN temporaires", async () => {
+    const client = await connect(await createPlayer());
+    const response = await client.emitWithAck("rtc:ice-servers");
+    if (!response.ok) throw new Error(response.error);
+    expect(response.data[0]).toEqual({ urls: ["stun:stun.example.test:3478"] });
+    expect(response.data[1]).toMatchObject({ urls: ["turn:turn.example.test:3478"], username: expect.stringMatching(/^\d+:/) });
+    expect(response.data[1].credential).toBeTruthy();
   });
 });

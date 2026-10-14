@@ -1,5 +1,6 @@
 // Contrat Socket.IO entre le navigateur et le serveur temps réel.
 
+import type { LiveError, LiveState, LpOperation } from "./live.ts";
 import type { CancelReason, MatchOutcome, MatchStatus, Score, TransitionError } from "./match-machine.ts";
 
 export type PublicPlayer = {
@@ -32,6 +33,8 @@ export type PublicMatch = {
   outcome: MatchOutcome | null;
   cancelReason: CancelReason | null;
   ratingChanges: RatingDelta[];
+  /** PV, manches et historique (index 0 = players[0]). */
+  live: LiveState;
   /** Heure du serveur, pour corriger le décalage d'horloge des chronos côté client. */
   serverNow: string;
 };
@@ -47,7 +50,35 @@ export type ActionError =
   | "UNAUTHORIZED"
   | "IN_MATCH"
   | "QUEUE_COOLDOWN"
-  | "PROFILE_INCOMPLETE";
+  | "PROFILE_INCOMPLETE"
+  | LiveError;
+
+/** Action d'un joueur sur l'état en jeu : toujours sur ses propres PV / manches. */
+export type LiveCommand =
+  | { type: "LP"; op: LpOperation }
+  | { type: "LP_UNDO" }
+  | { type: "GAME_LOST" }
+  | { type: "GAME_UNDO" };
+
+// Types minimaux de la signalisation WebRTC (le serveur ne fait que relayer, sans dépendre du DOM).
+export type RtcDescription = { type: "offer" | "answer" | "pranswer" | "rollback"; sdp?: string };
+export type RtcCandidate = {
+  candidate?: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+};
+export type RtcSignal =
+  | { kind: "description"; description: RtcDescription }
+  | { kind: "candidate"; candidate: RtcCandidate | null }
+  /** État des médias de l'émetteur, affiché chez l'adversaire. */
+  | { kind: "media"; micMuted: boolean; cameraOn: boolean }
+  /** Demande à l'autre pair de repartir d'une connexion neuve (échec durable). */
+  | { kind: "restart" }
+  /** « Ma connexion est prête » : déclenche (ou renvoie) l'offre du pair initiateur. */
+  | { kind: "hello"; reply: boolean };
+
+export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 export type Ack<T = void> = (response: { ok: true; data: T } | { ok: false; error: ActionError; until?: string }) => void;
 
@@ -61,6 +92,9 @@ export interface ServerToClientEvents {
   "match:state": (match: PublicMatch) => void;
   /** Envoyé à la connexion si le joueur a un match en cours. */
   "session:active-match": (payload: { matchId: string } | null) => void;
+  /** Présence d'un joueur dans la salle du match (connexion / déconnexion). */
+  "rtc:peer": (payload: { matchId: string; userId: string; present: boolean }) => void;
+  "rtc:signal": (payload: { matchId: string; from: string; signal: RtcSignal }) => void;
 }
 
 export type SessionSnapshot = { queue: QueueStatus; activeMatchId: string | null };
@@ -77,4 +111,8 @@ export interface ClientToServerEvents {
   "match:confirm": (payload: { matchId: string }, ack: Ack) => void;
   "match:dispute": (payload: { matchId: string }, ack: Ack) => void;
   "match:concede": (payload: { matchId: string }, ack: Ack) => void;
+  "live:action": (payload: { matchId: string; command: LiveCommand }, ack: Ack) => void;
+  /** Serveurs STUN/TURN (identifiants TURN temporaires). */
+  "rtc:ice-servers": (ack: Ack<IceServer[]>) => void;
+  "rtc:signal": (payload: { matchId: string; signal: RtcSignal }) => void;
 }

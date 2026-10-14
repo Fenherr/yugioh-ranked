@@ -1,0 +1,147 @@
+// État « en jeu » d'un match : points de vie, manches gagnées et historique.
+// Fonctions pures : le serveur les applique et diffuse le résultat.
+
+import { GAMES_TO_WIN, STARTING_LP } from "./constants.ts";
+
+export const MAX_LP = 999_999;
+export const MAX_LP_DELTA = 100_000;
+/** Nombre d'entrées d'historique conservées par manche. */
+const HISTORY_LIMIT = 50;
+
+export type Slot = 0 | 1;
+
+export type LpEntry = {
+  id: number;
+  slot: Slot;
+  game: number;
+  before: number;
+  after: number;
+  at: string;
+};
+
+export type GameEntry = {
+  game: number;
+  loser: Slot;
+  /** PV au moment où la manche a été concédée (pour pouvoir l'annuler). */
+  lp: [number, number];
+};
+
+export type LiveState = {
+  /** Manche en cours (1, 2 ou 3). */
+  game: number;
+  lp: [number, number];
+  games: [number, number];
+  history: LpEntry[];
+  gameLog: GameEntry[];
+  nextId: number;
+};
+
+export type LpOperation = { kind: "delta"; amount: number } | { kind: "set"; value: number } | { kind: "halve" };
+
+export type LiveAction =
+  | { type: "LP"; slot: Slot; op: LpOperation }
+  | { type: "LP_UNDO"; slot: Slot }
+  | { type: "GAME_LOST"; slot: Slot }
+  | { type: "GAME_UNDO"; slot: Slot };
+
+export type LiveError = "INVALID_LP" | "NOTHING_TO_UNDO" | "MATCH_DECIDED";
+
+export function initialLiveState(): LiveState {
+  return { game: 1, lp: [STARTING_LP, STARTING_LP], games: [0, 0], history: [], gameLog: [], nextId: 1 };
+}
+
+/** Vainqueur du Bo3 selon le score saisi en jeu (null si personne n'a encore 2 manches). */
+export function liveWinner(state: LiveState): Slot | null {
+  if (state.games[0] >= GAMES_TO_WIN) return 0;
+  if (state.games[1] >= GAMES_TO_WIN) return 1;
+  return null;
+}
+
+function nextLp(current: number, op: LpOperation): number | null {
+  let value: number;
+  switch (op.kind) {
+    case "delta":
+      if (!Number.isInteger(op.amount) || op.amount === 0 || Math.abs(op.amount) > MAX_LP_DELTA) return null;
+      value = current + op.amount;
+      break;
+    case "set":
+      if (!Number.isInteger(op.value) || op.value < 0 || op.value > MAX_LP) return null;
+      value = op.value;
+      break;
+    case "halve":
+      value = Math.ceil(current / 2);
+      break;
+    default:
+      return null;
+  }
+  return Math.min(MAX_LP, Math.max(0, value));
+}
+
+export function applyLive(
+  state: LiveState,
+  action: LiveAction,
+  now: Date,
+): { ok: true; state: LiveState } | { ok: false; error: LiveError } {
+  const decided = liveWinner(state) !== null;
+
+  switch (action.type) {
+    case "LP": {
+      if (decided) return { ok: false, error: "MATCH_DECIDED" };
+      const before = state.lp[action.slot];
+      const after = nextLp(before, action.op);
+      if (after === null) return { ok: false, error: "INVALID_LP" };
+      if (after === before) return { ok: true, state };
+      const lp: [number, number] = [...state.lp];
+      lp[action.slot] = after;
+      const entry: LpEntry = { id: state.nextId, slot: action.slot, game: state.game, before, after, at: now.toISOString() };
+      return {
+        ok: true,
+        state: { ...state, lp, history: [...state.history, entry].slice(-HISTORY_LIMIT), nextId: state.nextId + 1 },
+      };
+    }
+
+    case "LP_UNDO": {
+      // Annule la dernière modification de ses propres PV dans la manche en cours.
+      const index = state.history.findLastIndex((e) => e.slot === action.slot && e.game === state.game);
+      if (index === -1) return { ok: false, error: "NOTHING_TO_UNDO" };
+      const lp: [number, number] = [...state.lp];
+      lp[action.slot] = state.history[index].before;
+      return { ok: true, state: { ...state, lp, history: state.history.filter((_, i) => i !== index) } };
+    }
+
+    case "GAME_LOST": {
+      if (decided) return { ok: false, error: "MATCH_DECIDED" };
+      const winner: Slot = action.slot === 0 ? 1 : 0;
+      const games: [number, number] = [...state.games];
+      games[winner] += 1;
+      const gameLog = [...state.gameLog, { game: state.game, loser: action.slot, lp: state.lp }];
+      const matchOver = games[winner] >= GAMES_TO_WIN;
+      return {
+        ok: true,
+        state: {
+          ...state,
+          games,
+          gameLog,
+          // Nouvelle manche à 8000 PV, sauf si le Bo3 est joué.
+          game: matchOver ? state.game : state.game + 1,
+          lp: matchOver ? state.lp : [STARTING_LP, STARTING_LP],
+        },
+      };
+    }
+
+    case "GAME_UNDO": {
+      // Seul le joueur qui a concédé la dernière manche peut l'annuler, et tant que la manche suivante n'a pas bougé.
+      const last = state.gameLog.at(-1);
+      if (!last || last.loser !== action.slot) return { ok: false, error: "NOTHING_TO_UNDO" };
+      const nextGameStarted = state.history.some((e) => e.game > last.game);
+      if (nextGameStarted) return { ok: false, error: "NOTHING_TO_UNDO" };
+      const winner: Slot = last.loser === 0 ? 1 : 0;
+      const games: [number, number] = [...state.games];
+      games[winner] -= 1;
+      return {
+        ok: true,
+        state: { ...state, games, game: last.game, lp: last.lp, gameLog: state.gameLog.slice(0, -1) },
+      };
+    }
+  }
+}

@@ -21,17 +21,20 @@ export function DeclareDialog({
   me,
   opponent,
   mode,
+  defaultScore = null,
   onSubmit,
   disabled,
 }: {
   me: PublicPlayer;
   opponent: PublicPlayer;
   mode: "WIN" | "NO_WINNER";
+  /** Pré-rempli avec le score saisi pendant le match. */
+  defaultScore?: Score | null;
   onSubmit: (payload: Payload) => Promise<boolean>;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [score, setScore] = useState<Score | null>(null);
+  const [score, setScore] = useState<Score | null>(defaultScore);
   const [diceWinnerId, setDiceWinnerId] = useState<string | null>(null);
   const valid = diceWinnerId !== null && (mode === "NO_WINNER" || score !== null);
 
@@ -43,7 +46,13 @@ export function DeclareDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setScore(defaultScore);
+        setOpen(next);
+      }}
+    >
       <DialogTrigger
         render={<Button size="lg" variant={mode === "WIN" ? "default" : "outline"} disabled={disabled} />}
       >

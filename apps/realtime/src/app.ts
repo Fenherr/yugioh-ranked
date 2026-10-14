@@ -1,4 +1,12 @@
-import type { ActionError, Ack, ClientToServerEvents, MatchAction, ServerToClientEvents } from "@ygo/shared";
+import type {
+  ActionError,
+  Ack,
+  ClientToServerEvents,
+  LiveCommand,
+  LpOperation,
+  MatchAction,
+  ServerToClientEvents,
+} from "@ygo/shared";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { Server, type Socket } from "socket.io";
@@ -7,6 +15,7 @@ import type { RealtimeConfig } from "./config.ts";
 import { MatchService } from "./matches/service.ts";
 import { MatchTimers } from "./matches/timers.ts";
 import { MatchmakingQueue } from "./matchmaking/queue.ts";
+import { iceServersFor } from "./turn.ts";
 
 type SocketData = { user: AuthUser };
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -91,10 +100,33 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       handle(ack, async () => {
         const matchId = String(payload?.matchId ?? "");
         if (!(await matches.isPlayer(matchId, userId))) return { ok: false, error: "NOT_FOUND" };
-        await socket.join(matchRoom(matchId));
+        const room = matchRoom(matchId);
+        await socket.join(room);
+        // Présence : on prévient l'adversaire, et on indique au nouvel arrivant qui est déjà là.
+        socket.to(room).emit("rtc:peer", { matchId, userId, present: true });
+        const others = new Set((await io.in(room).fetchSockets()).map((s) => s.data.user.id).filter((id) => id !== userId));
+        for (const other of others) socket.emit("rtc:peer", { matchId, userId: other, present: true });
         return { ok: true, data: (await matches.get(matchId))! };
       }),
     );
+
+    socket.on("live:action", (payload, ack) =>
+      handle(ack, async () => {
+        const command = parseLiveCommand(payload?.command);
+        if (!command) return { ok: false, error: "INVALID_LP" };
+        const result = await matches.applyLive(String(payload?.matchId ?? ""), userId, command);
+        return result.ok ? { ok: true, data: undefined } : result;
+      }),
+    );
+
+    socket.on("rtc:ice-servers", (ack) => handle(ack, async () => ({ ok: true, data: iceServersFor(userId, config.turn) })));
+
+    // Relais de signalisation WebRTC : uniquement vers la salle d'un match que ce socket a rejoint.
+    socket.on("rtc:signal", (payload) => {
+      const matchId = String(payload?.matchId ?? "");
+      if (!socket.rooms.has(matchRoom(matchId)) || !payload?.signal) return;
+      socket.to(matchRoom(matchId)).emit("rtc:signal", { matchId, from: userId, signal: payload.signal });
+    });
 
     const playerAction = (build: (payload: { matchId: string }) => MatchAction) => (payload: { matchId: string }, ack: Ack) =>
       handle(ack, async () => {
@@ -117,10 +149,21 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       }),
     );
 
-    // Un joueur qui ferme son dernier onglet quitte la file d'attente.
+    // Mémorise les salles de match avant que Socket.IO ne les vide.
+    let matchRooms: string[] = [];
+    socket.on("disconnecting", () => {
+      matchRooms = [...socket.rooms].filter((room) => room.startsWith("match:"));
+    });
+
     socket.on("disconnect", async () => {
+      // Un joueur qui ferme son dernier onglet quitte la file d'attente.
       const remaining = await io.in(userRoom(userId)).fetchSockets();
       if (remaining.length === 0) await queue.leave(userId);
+
+      for (const room of matchRooms) {
+        const stillThere = (await io.in(room).fetchSockets()).some((s) => s.data.user.id === userId);
+        if (!stillThere) io.to(room).emit("rtc:peer", { matchId: room.slice("match:".length), userId, present: false });
+      }
     });
   });
 
@@ -176,6 +219,28 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       timerConnection.disconnect();
     },
   };
+}
+
+/** Valide une commande reçue du client (forme et types), sans faire confiance au payload. */
+function parseLiveCommand(raw: unknown): LiveCommand | null {
+  if (!raw || typeof raw !== "object") return null;
+  const command = raw as { type?: unknown; op?: { kind?: unknown; amount?: unknown; value?: unknown } };
+  switch (command.type) {
+    case "LP_UNDO":
+    case "GAME_LOST":
+    case "GAME_UNDO":
+      return { type: command.type };
+    case "LP": {
+      const op = command.op;
+      let parsed: LpOperation | null = null;
+      if (op?.kind === "delta" && typeof op.amount === "number") parsed = { kind: "delta", amount: op.amount };
+      if (op?.kind === "set" && typeof op.value === "number") parsed = { kind: "set", value: op.value };
+      if (op?.kind === "halve") parsed = { kind: "halve" };
+      return parsed ? { type: "LP", op: parsed } : null;
+    }
+    default:
+      return null;
+  }
 }
 
 type HandlerResult<T> = { ok: true; data: T } | { ok: false; error: ActionError; until?: string };

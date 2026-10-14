@@ -22,6 +22,24 @@ services:
     volumes:
       - redisdata:/data
 
+  # Relais TURN (WebRTC) pour les joueurs derrière un pare-feu strict. Inutile en local ;
+  # destiné à un serveur Linux (réseau « host »). Lancement : docker compose --profile turn up -d
+  coturn:
+    image: coturn/coturn:4.6
+    profiles: ["turn"]
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --no-cli
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-}
+      - --realm=duel-arena
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+
 volumes:
   pgdata:
   redisdata:

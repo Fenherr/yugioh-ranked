@@ -1,7 +1,12 @@
 import { type Prisma, prisma } from "@ygo/db";
 import {
   type ActionError,
+  applyLive,
   inflateForInactivity,
+  initialLiveState,
+  type LiveAction,
+  type LiveCommand,
+  type LiveState,
   isFinal,
   type MatchAction,
   type MatchOutcome,
@@ -126,6 +131,45 @@ export class MatchService {
     return { ok: false, error: "CONFLICT" };
   }
 
+  /**
+   * Action d'un joueur sur ses PV / manches. Possible uniquement pendant le duel.
+   * Verrou optimiste séparé (`liveVersion`) pour ne pas entrer en conflit avec les transitions du match.
+   */
+  async applyLive(matchId: string, userId: string, command: LiveCommand): Promise<ActionResult> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const row = await prisma.match.findUnique({
+        where: { id: matchId },
+        select: { status: true, player1Id: true, player2Id: true, live: true, liveVersion: true },
+      });
+      if (!row) return { ok: false, error: "NOT_FOUND" };
+      const slot = row.player1Id === userId ? 0 : row.player2Id === userId ? 1 : null;
+      if (slot === null) return { ok: false, error: "NOT_A_PLAYER" };
+      if (row.status !== "IN_PROGRESS") return { ok: false, error: "WRONG_STATUS" };
+
+      const action = { ...command, slot } as LiveAction;
+      const result = applyLive(readLive(row.live), action, new Date());
+      if (!result.ok) return result;
+
+      const committed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.match.updateMany({
+          where: { id: matchId, liveVersion: row.liveVersion, status: "IN_PROGRESS" },
+          data: { live: result.state as unknown as Prisma.InputJsonValue, liveVersion: { increment: 1 } },
+        });
+        if (count === 0) return false;
+        await tx.matchEvent.create({
+          data: { matchId, userId, type: command.type, payload: { command, lp: result.state.lp, games: result.state.games } },
+        });
+        return true;
+      });
+      if (!committed) continue;
+
+      const match = (await this.get(matchId))!;
+      this.deps.broadcast(match);
+      return { ok: true, match };
+    }
+    return { ok: false, error: "CONFLICT" };
+  }
+
   /** Anti-abus : trop de ready checks ratés en une heure → file d'attente bloquée quelques minutes. */
   private async applyReadyCooldowns(row: MatchRow, now: Date) {
     const absentees = [
@@ -221,6 +265,10 @@ function actionPayload(action: MatchAction): Prisma.InputJsonValue | undefined {
   return undefined;
 }
 
+function readLive(value: unknown): LiveState {
+  return (value as LiveState | null) ?? initialLiveState();
+}
+
 function toState(row: MatchRow): MatchState {
   return {
     status: row.status,
@@ -278,6 +326,7 @@ function toPublic(row: MatchRow): PublicMatch {
       before: Math.round(c.ratingBefore),
       after: Math.round(c.ratingAfter),
     })),
+    live: readLive(row.live),
     serverNow: new Date().toISOString(),
   };
 }

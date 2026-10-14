@@ -15,7 +15,8 @@
     "db:migrate": "npm run migrate -w @ygo/db",
     "db:studio": "npm run studio -w @ygo/db",
     "postinstall": "npm run generate -w @ygo/db",
-    "test": "npm run test -w @ygo/shared && npm run test -w realtime"
+    "test": "npm run test -w @ygo/shared && npm run test -w realtime",
+    "test:e2e": "npm run test:e2e -w web"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
