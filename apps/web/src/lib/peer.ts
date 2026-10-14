@@ -1,6 +1,6 @@
 "use client";
 
-import type { IceServer, RtcSignal } from "@ygo/shared";
+import type { IceServer, RoomRole, RtcSignal } from "@ygo/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeSocket } from "./realtime";
 
@@ -62,9 +62,9 @@ export function usePeerConnection({
 
   // Présence de l'adversaire : son arrivée (ou retour) déclenche une connexion neuve.
   useEffect(() => {
-    const onPeer = (payload: { matchId: string; userId: string; present: boolean; role: "player" | "judge" }) => {
-      // Un judge spectateur n'a pas de connexion « duel » : son arrivée ne doit pas la recréer.
-      if (payload.matchId !== matchId || payload.role === "judge") return;
+    const onPeer = (payload: { matchId: string; userId: string; present: boolean; role: RoomRole }) => {
+      // Judges et spectateurs n'ont pas de connexion « duel » : leur arrivée ne doit pas la recréer.
+      if (payload.matchId !== matchId || payload.role !== "player") return;
       const wasPresent = presenceRef.current[payload.userId] === true;
       presenceRef.current = { ...presenceRef.current, [payload.userId]: payload.present };
       setPresence(presenceRef.current);

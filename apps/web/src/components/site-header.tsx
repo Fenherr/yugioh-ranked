@@ -1,6 +1,6 @@
 "use client";
 
-import { Gavel, LogOut, Shield, Swords, User } from "lucide-react";
+import { Gavel, LogOut, Settings, Shield, Swords, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,6 +31,9 @@ export function SiteHeader() {
           </Link>
           <Link href="/leaderboard" className="hover:text-foreground">
             Classement
+          </Link>
+          <Link href="/watch" className="hover:text-foreground">
+            En direct
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -96,6 +99,9 @@ function UserArea() {
         )}
         <DropdownMenuItem onClick={() => router.push("/play")}>
           <Swords /> Jouer
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push("/settings")}>
+          <Settings /> Réglages
         </DropdownMenuItem>
         {user.role === "admin" && (
           <DropdownMenuItem onClick={() => router.push("/admin")}>

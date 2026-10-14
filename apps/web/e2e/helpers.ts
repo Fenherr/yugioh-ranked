@@ -2,7 +2,7 @@
 
 import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { TEST_ADMIN, TEST_JUDGE, TEST_PLAYERS } from "./fixtures";
+import { TEST_ADMIN, TEST_JUDGE, TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
 
 type TestPlayer = (typeof TEST_PLAYERS)[number];
 
@@ -17,7 +17,7 @@ async function withDb<T>(fn: (db: Client) => Promise<T>) {
 }
 
 /** Crée un compte via l'API d'inscription s'il n'existe pas encore (email confirmé directement en base). */
-type TestAccount = TestPlayer | typeof TEST_ADMIN | typeof TEST_JUDGE;
+type TestAccount = TestPlayer | typeof TEST_ADMIN | typeof TEST_JUDGE | typeof TEST_SPECTATOR;
 
 async function ensureAccount(baseURL: string, account: TestAccount) {
   const exists = await withDb(async (db) => (await db.query(`SELECT 1 FROM "user" WHERE email = $1`, [account.email])).rowCount);
@@ -47,7 +47,7 @@ export async function resetTestPlayers(baseURL?: string) {
     );
     await db.query(
       `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true,
-              banned = false, "banReason" = NULL, "banExpires" = NULL
+              banned = false, "banReason" = NULL, "banExpires" = NULL, "allowSpectators" = true
        WHERE id = ANY($1)`,
       [ids],
     );
@@ -74,6 +74,13 @@ export async function judgePage(browser: Browser, baseURL: string) {
   await withDb((db) => db.query(`UPDATE "user" SET role = 'judge' WHERE email = $1`, [TEST_JUDGE.email]));
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   return { page: await signedInPage(context, TEST_JUDGE, baseURL), close: () => context.close() };
+}
+
+/** Navigateur isolé, connecté avec le compte spectateur de test. */
+export async function spectatorPage(browser: Browser, baseURL: string) {
+  await ensureAccount(baseURL, TEST_SPECTATOR);
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  return { page: await signedInPage(context, TEST_SPECTATOR, baseURL), close: () => context.close() };
 }
 
 /** Navigateur isolé, connecté avec le compte admin de test. */

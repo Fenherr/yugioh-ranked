@@ -5,7 +5,7 @@ type Result<T = undefined> = { ok: true; data: T } | { ok: false; error: ActionE
 
 export type JudgeServiceDeps = {
   /** Diffuse un message du chat aux personnes présentes dans la salle du match. */
-  sendChat: (message: ChatMessage) => void;
+  sendChat: (message: ChatMessage) => void | Promise<void>;
   /** Rediffuse l'état du match (l'appel en cours en fait partie). */
   refreshMatch: (matchId: string) => Promise<void>;
   /** Envoie la liste des appels aux judges connectés. */
@@ -178,14 +178,14 @@ export class JudgeService {
       include: { author: { select: { id: true, username: true, displayUsername: true } } },
     });
     const match = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { player1Id: true, player2Id: true } });
-    this.deps.sendChat(toDto(message, new Set([match.player1Id, match.player2Id])));
+    await this.deps.sendChat(toDto(message, new Set([match.player1Id, match.player2Id])));
     return { ok: true, data: undefined };
   }
 
   /** Message système (appel, décision d'un judge…) visible de tous dans le chat. */
   async system(matchId: string, body: string) {
     const message = await prisma.chatMessage.create({ data: { matchId, body } });
-    this.deps.sendChat(toDto({ ...message, author: null }, new Set()));
+    await this.deps.sendChat(toDto({ ...message, author: null }, new Set()));
   }
 
   private isFlooding(userId: string) {

@@ -97,6 +97,8 @@ const ERRORS: Record<ActionError, string> = {
   FORBIDDEN: "Action réservée au judge qui a pris l'appel.",
   CALL_ALREADY_OPEN: "Un appel est déjà en cours pour ce match.",
   MESSAGE_INVALID: "Message vide ou trop long.",
+  SPECTATORS_FULL: "Ce match a déjà le nombre maximal de spectateurs.",
+  SPECTATORS_DISABLED: "Les joueurs de ce match n'acceptent pas les spectateurs.",
 };
 
 export function actionErrorMessage(error: ActionError) {

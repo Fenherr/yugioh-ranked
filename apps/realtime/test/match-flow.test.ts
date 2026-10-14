@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@ygo/db";
 import type { ClientToServerEvents, JudgeCallSummary, PublicMatch, ServerToClientEvents } from "@ygo/shared";
+import { MAX_SPECTATORS } from "@ygo/shared";
 import { io as connectClient, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRealtimeServer } from "../src/app.ts";
@@ -227,11 +228,13 @@ describe("flux complet d'un match", () => {
     expect(await completed).toMatchObject({ outcome: "P2_WIN", conceded: true });
   });
 
-  it("un non-joueur ne peut ni rejoindre ni agir sur le match", async () => {
+  it("un non-joueur peut regarder (spectateur) mais pas agir sur le match", async () => {
     const { matchId } = await matchTwoPlayers();
     const intruder = await connect(await createPlayer());
-    expect(await intruder.emitWithAck("match:join", { matchId })).toMatchObject({ ok: false, error: "NOT_FOUND" });
+    expect(await intruder.emitWithAck("match:join", { matchId })).toMatchObject({ ok: true });
     expect(await intruder.emitWithAck("match:ready", { matchId })).toMatchObject({ ok: false, error: "NOT_A_PLAYER" });
+    // Un match inexistant reste introuvable.
+    expect(await intruder.emitWithAck("match:join", { matchId: "inexistant" })).toMatchObject({ ok: false, error: "NOT_FOUND" });
   });
 
   it("refuse la file sans pseudo et pendant un blocage anti-abus", async () => {
@@ -551,5 +554,91 @@ describe("judges : appel, chat et pouvoirs", () => {
     expect(types).toEqual(
       expect.arrayContaining(["JUDGE_CALL", "JUDGE_TAKE", "JUDGE_EXTEND", "JUDGE_JUDGE_SET", "JUDGE_GAME_LOST", "JUDGE_DECISION"]),
     );
+  });
+});
+
+describe("spectateurs", () => {
+  const spectatorCount = (client: Client, matchId: string, count: number) =>
+    new Promise<void>((resolve) => {
+      const listener = (p: { matchId: string; count: number }) => {
+        if (p.matchId !== matchId || p.count !== count) return;
+        client.off("match:spectators", listener);
+        resolve();
+      };
+      client.on("match:spectators", listener);
+    });
+
+  it("un membre regarde un match en cours : présence, compteur et liste des matchs en direct", async () => {
+    const { matchId, p1, p2 } = await matchTwoPlayers();
+    await readyBoth(matchId, p1, p2);
+    const viewerId = await createPlayer();
+    const viewer = await connect(viewerId);
+
+    const seen = new Promise((resolve) => p1.on("rtc:peer", (p) => p.userId === viewerId && p.present && p.role === "spectator" && resolve(p)));
+    const counted = spectatorCount(p2, matchId, 1);
+    const joined = await viewer.emitWithAck("match:join", { matchId });
+    expect(joined).toMatchObject({ ok: true, data: { status: "IN_PROGRESS" } });
+    await Promise.all([seen, counted]);
+
+    const list = await viewer.emitWithAck("watch:list");
+    if (!list.ok) throw new Error(list.error);
+    expect(list.data.find((m) => m.id === matchId)).toMatchObject({ spectators: 1, full: false, status: "IN_PROGRESS" });
+
+    // Le spectateur ne peut pas agir sur le match.
+    expect(await viewer.emitWithAck("match:ready", { matchId })).toMatchObject({ ok: false, error: "NOT_A_PLAYER" });
+    expect(await viewer.emitWithAck("live:action", { matchId, command: { type: "GAME_LOST" } })).toMatchObject({ ok: false, error: "NOT_A_PLAYER" });
+    expect(await viewer.emitWithAck("judge:call", { matchId })).toMatchObject({ ok: false, error: "NOT_A_PLAYER" });
+
+    // En quittant la salle, il libère sa place.
+    const left = spectatorCount(p1, matchId, 0);
+    viewer.emit("match:leave", { matchId });
+    await left;
+  });
+
+  it("le chat des joueurs reste invisible aux spectateurs", async () => {
+    const { matchId, p1, p2 } = await matchTwoPlayers();
+    await readyBoth(matchId, p1, p2);
+    const viewer = await connect(await createPlayer());
+    await viewer.emitWithAck("match:join", { matchId });
+
+    let leaked = false;
+    viewer.on("chat:message", () => (leaked = true));
+    const delivered = new Promise((resolve) => p2.once("chat:message", resolve));
+    await p1.emitWithAck("chat:send", { matchId, body: "On joue la manche 2 ?" });
+    await delivered;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toBe(false);
+    expect(await viewer.emitWithAck("chat:history", { matchId })).toMatchObject({ ok: false, error: "NOT_FOUND" });
+    expect(await viewer.emitWithAck("chat:send", { matchId, body: "conseil" })).toMatchObject({ ok: false, error: "NOT_FOUND" });
+  });
+
+  it("refuse si un joueur n'accepte pas les spectateurs, et le match disparaît de la liste", async () => {
+    const { matchId, p1Id } = await matchTwoPlayers();
+    await prisma.user.update({ where: { id: p1Id }, data: { allowSpectators: false } });
+    const viewer = await connect(await createPlayer());
+    expect(await viewer.emitWithAck("match:join", { matchId })).toMatchObject({ ok: false, error: "SPECTATORS_DISABLED" });
+    const list = await viewer.emitWithAck("watch:list");
+    if (!list.ok) throw new Error(list.error);
+    expect(list.data.some((m) => m.id === matchId)).toBe(false);
+
+    const noName = await connect(await createPlayer({ username: null }));
+    await prisma.user.update({ where: { id: p1Id }, data: { allowSpectators: true } });
+    expect(await noName.emitWithAck("match:join", { matchId })).toMatchObject({ ok: false, error: "PROFILE_INCOMPLETE" });
+  });
+
+  it(`au plus ${MAX_SPECTATORS} spectateurs ; une place libérée peut être reprise`, async () => {
+    const { matchId, p1 } = await matchTwoPlayers();
+    const viewers = await Promise.all(Array.from({ length: MAX_SPECTATORS }, async () => connect(await createPlayer())));
+    for (const viewer of viewers) expect(await viewer.emitWithAck("match:join", { matchId })).toMatchObject({ ok: true });
+
+    const extra = await connect(await createPlayer());
+    expect(await extra.emitWithAck("match:join", { matchId })).toMatchObject({ ok: false, error: "SPECTATORS_FULL" });
+    // Un spectateur déjà présent peut rejoindre à nouveau (rechargement de page).
+    expect(await viewers[0].emitWithAck("match:join", { matchId })).toMatchObject({ ok: true });
+
+    const freed = spectatorCount(p1, matchId, MAX_SPECTATORS - 1);
+    viewers[1].disconnect();
+    await freed;
+    expect(await extra.emitWithAck("match:join", { matchId })).toMatchObject({ ok: true });
   });
 });

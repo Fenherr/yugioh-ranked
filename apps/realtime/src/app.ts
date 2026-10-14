@@ -8,7 +8,8 @@ import type {
   MatchOutcome,
   ServerToClientEvents,
 } from "@ygo/shared";
-import { isFinal, JUDGE_EXTENSIONS_MIN } from "@ygo/shared";
+import { isFinal, JUDGE_EXTENSIONS_MIN, MAX_SPECTATORS, type RoomRole } from "@ygo/shared";
+import { prisma } from "@ygo/db";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { timingSafeEqual } from "node:crypto";
@@ -22,7 +23,7 @@ import { MatchmakingQueue } from "./matchmaking/queue.ts";
 import { iceServersFor } from "./turn.ts";
 
 /** `roles` : rôle de ce socket dans chaque salle de match rejointe (joueur ou judge spectateur). */
-type SocketData = { user: AuthUser; roles: Record<string, "player" | "judge"> };
+type SocketData = { user: AuthUser; roles: Record<string, RoomRole> };
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
@@ -53,7 +54,12 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       io.to(userRoom(userId)).emit("session:active-match", matchId ? { matchId } : null),
   });
   const judges: JudgeService = new JudgeService({
-    sendChat: (message) => io.to(matchRoom(message.matchId)).emit("chat:message", message),
+    // Le chat est réservé aux joueurs et aux judges : les spectateurs ne le reçoivent pas.
+    sendChat: async (message) => {
+      for (const s of await io.in(matchRoom(message.matchId)).fetchSockets()) {
+        if (s.data.roles[message.matchId] !== "spectator") s.emit("chat:message", message);
+      }
+    },
     refreshMatch: async (matchId) => {
       const match = await matches.get(matchId);
       if (match) io.to(matchRoom(matchId)).emit("match:state", match);
@@ -65,6 +71,48 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     if (!result.ok && result.error === "TOO_EARLY") return { retryInMs: 250 };
   });
   const queue = new MatchmakingQueue(redis, config.redisPrefix);
+
+  // ─── Spectateurs ─────────────────────────────────────────────────────
+  /** Spectateurs (personnes distinctes) présents dans la salle d'un match. */
+  const spectatorsIn = async (matchId: string) => {
+    const ids = new Set<string>();
+    for (const s of await io.in(matchRoom(matchId)).fetchSockets()) {
+      if (s.data.roles[matchId] === "spectator") ids.add(s.data.user.id);
+    }
+    return ids;
+  };
+  const publishSpectators = async (matchId: string) => {
+    io.to(matchRoom(matchId)).emit("match:spectators", { matchId, count: (await spectatorsIn(matchId)).size });
+  };
+
+  /** Un membre peut regarder un match en cours si les deux joueurs l'acceptent et qu'il reste de la place. */
+  const canSpectate = async (matchId: string, userId: string): Promise<{ ok: true } | { ok: false; error: ActionError }> => {
+    const [viewer, match] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { username: true } }),
+      prisma.match.findUnique({
+        where: { id: matchId },
+        select: { status: true, player1: { select: { allowSpectators: true } }, player2: { select: { allowSpectators: true } } },
+      }),
+    ]);
+    if (!viewer?.username) return { ok: false, error: "PROFILE_INCOMPLETE" };
+    if (!match || isFinal(match.status)) return { ok: false, error: "NOT_FOUND" };
+    if (!match.player1.allowSpectators || !match.player2.allowSpectators) return { ok: false, error: "SPECTATORS_DISABLED" };
+    const present = await spectatorsIn(matchId);
+    if (!present.has(userId) && present.size >= MAX_SPECTATORS) return { ok: false, error: "SPECTATORS_FULL" };
+    return { ok: true };
+  };
+
+  /** Quitte la salle d'un match : présence et nombre de spectateurs mis à jour. */
+  const leaveRoom = async (socket: AppSocket, matchId: string) => {
+    const room = matchRoom(matchId);
+    const role = socket.data.roles[matchId] ?? "player";
+    await socket.leave(room);
+    delete socket.data.roles[matchId];
+    const userId = socket.data.user.id;
+    const stillThere = (await io.in(room).fetchSockets()).some((s) => s.data.user.id === userId);
+    if (!stillThere) io.to(room).emit("rtc:peer", { matchId, userId, present: false, role });
+    if (role === "spectator") await publishSpectators(matchId);
+  };
 
   // ─── Authentification de la connexion WebSocket ───────────────────────
   io.use(async (socket, next) => {
@@ -117,20 +165,70 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     socket.on("match:join", (payload, ack) =>
       handle(ack, async () => {
         const matchId = String(payload?.matchId ?? "");
-        // Les joueurs du match, ou un judge / admin en spectateur.
-        const role = await judges.accessTo(userId, matchId);
-        if (!role) return { ok: false, error: "NOT_FOUND" };
+        // Joueur du match, judge / admin, ou membre spectateur (si les joueurs l'acceptent et qu'il reste de la place).
+        let role: RoomRole | null = await judges.accessTo(userId, matchId);
+        if (!role) {
+          const access = await canSpectate(matchId, userId);
+          if (!access.ok) return access;
+          role = "spectator";
+        }
         const room = matchRoom(matchId);
         socket.data.roles[matchId] = role;
         await socket.join(room);
         // Présence : on prévient les autres, et on indique au nouvel arrivant qui est déjà là.
         socket.to(room).emit("rtc:peer", { matchId, userId, present: true, role });
-        const others = new Map<string, "player" | "judge">();
+        const others = new Map<string, RoomRole>();
         for (const s of await io.in(room).fetchSockets()) {
           if (s.data.user.id !== userId) others.set(s.data.user.id, s.data.roles[matchId] ?? "player");
         }
         for (const [other, otherRole] of others) socket.emit("rtc:peer", { matchId, userId: other, present: true, role: otherRole });
+        if (role === "spectator") await publishSpectators(matchId);
+        else socket.emit("match:spectators", { matchId, count: (await spectatorsIn(matchId)).size });
         return { ok: true, data: (await matches.get(matchId))! };
+      }),
+    );
+
+    socket.on("match:leave", (payload) => {
+      const matchId = String(payload?.matchId ?? "");
+      if (socket.rooms.has(matchRoom(matchId))) void leaveRoom(socket, matchId).catch((error) => console.error(error));
+    });
+
+    socket.on("watch:list", (ack) =>
+      handle(ack, async () => {
+        const live = await prisma.match.findMany({
+          where: {
+            status: { in: ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"] },
+            player1: { allowSpectators: true },
+            player2: { allowSpectators: true },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: {
+            id: true,
+            status: true,
+            startedAt: true,
+            live: true,
+            player1: { select: { username: true, displayUsername: true, rating: true } },
+            player2: { select: { username: true, displayUsername: true, rating: true } },
+          },
+        });
+        const summaries = await Promise.all(
+          live.map(async (m) => {
+            const count = (await spectatorsIn(m.id)).size;
+            const games = (m.live as { games?: [number, number] } | null)?.games ?? [0, 0];
+            const player = (p: typeof m.player1) => ({ username: p.displayUsername ?? p.username ?? "?", rating: Math.round(p.rating) });
+            return {
+              id: m.id,
+              status: m.status,
+              players: [player(m.player1), player(m.player2)] as [ReturnType<typeof player>, ReturnType<typeof player>],
+              games,
+              startedAt: m.startedAt?.toISOString() ?? null,
+              spectators: count,
+              full: count >= MAX_SPECTATORS,
+            };
+          }),
+        );
+        return { ok: true, data: summaries };
       }),
     );
 
@@ -267,8 +365,10 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
 
       for (const room of matchRooms) {
         const matchId = room.slice("match:".length);
+        const role = socket.data.roles[matchId] ?? "player";
         const stillThere = (await io.in(room).fetchSockets()).some((s) => s.data.user.id === userId);
-        if (!stillThere) io.to(room).emit("rtc:peer", { matchId, userId, present: false, role: socket.data.roles[matchId] ?? "player" });
+        if (!stillThere) io.to(room).emit("rtc:peer", { matchId, userId, present: false, role });
+        if (role === "spectator") await publishSpectators(matchId);
       }
     });
   });

@@ -40,6 +40,7 @@ model User {
   losses          Int       @default(0)
   lastMatchAt     DateTime?
   queueBanUntil   DateTime? // cooldown après des ready checks ratés
+  allowSpectators Boolean   @default(true) // accepte que ses matchs soient regardés en direct
 
   sessions        Session[]
   accounts        Account[]

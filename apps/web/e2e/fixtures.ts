@@ -9,3 +9,6 @@ export const TEST_ADMIN = { username: "admin-e2e", email: "admin-e2e@example.tes
 
 /** Compte judge de test (créé et nommé judge automatiquement par les tests). */
 export const TEST_JUDGE = { username: "judge-e2e", email: "judge-e2e@example.test", password: "DuelTest-2026!" } as const;
+
+/** Compte spectateur de test (membre ordinaire). */
+export const TEST_SPECTATOR = { username: "spectateur-e2e", email: "spectateur-e2e@example.test", password: "DuelTest-2026!" } as const;

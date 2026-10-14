@@ -11,7 +11,7 @@ import {
   type Score,
   type Slot,
 } from "@ygo/shared";
-import { Check, Clock, Flag, Gavel, Hourglass, Loader2, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
+import { Check, Clock, Eye, Flag, Gavel, Hourglass, Loader2, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -170,7 +170,14 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">Bo3 · 50 minutes</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            Bo3 · 50 minutes
+            {uplink.spectators > 0 && (
+              <span className="flex items-center gap-1 text-primary" title="Membres qui regardent ce match">
+                <Eye className="size-3.5" /> {uplink.spectators} spectateur{uplink.spectators > 1 ? "s" : ""}
+              </span>
+            )}
+          </p>
           <h1 className="text-2xl font-semibold">{PHASE_LABELS[match.status]}</h1>
         </div>
         {remaining !== null && (
@@ -217,7 +224,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
               userId={userId}
               judgeCall={match.judgeCall}
               canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
-              watchingJudges={uplink.watchingJudges.length}
+              watchingJudges={uplink.watchingJudges}
               collapsible
               open={chatOpen}
               onOpenChange={setChatOpen}
@@ -237,7 +244,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             userId={userId}
             judgeCall={match.judgeCall}
             canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
-            watchingJudges={uplink.watchingJudges.length}
+            watchingJudges={uplink.watchingJudges}
             collapsible
             open={chatOpen}
             onOpenChange={setChatOpen}

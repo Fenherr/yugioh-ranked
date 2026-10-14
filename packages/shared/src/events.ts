@@ -58,9 +58,25 @@ export type ActionError =
   | "FORBIDDEN"
   | "CALL_ALREADY_OPEN"
   | "MESSAGE_INVALID"
+  | "SPECTATORS_FULL"
+  | "SPECTATORS_DISABLED"
   | LiveError;
 
 export type UserRole = "user" | "judge" | "admin";
+
+/** Rôle dans la salle d'un match : joueur, judge (arbitre) ou spectateur. */
+export type RoomRole = "player" | "judge" | "spectator";
+
+/** Match en direct, tel qu'affiché dans la liste des matchs à regarder. */
+export type LiveMatchSummary = {
+  id: string;
+  status: MatchStatus;
+  players: [{ username: string; rating: number }, { username: string; rating: number }];
+  games: [number, number];
+  startedAt: string | null;
+  spectators: number;
+  full: boolean;
+};
 
 /** Message du chat d'un match. `author` null = message système (appel, prise en charge…). */
 export type ChatMessage = {
@@ -124,10 +140,12 @@ export interface ServerToClientEvents {
   /** Envoyé à la connexion si le joueur a un match en cours. */
   "session:active-match": (payload: { matchId: string } | null) => void;
   /** Présence dans la salle du match (joueur ou judge spectateur). */
-  "rtc:peer": (payload: { matchId: string; userId: string; present: boolean; role: "player" | "judge" }) => void;
+  "rtc:peer": (payload: { matchId: string; userId: string; present: boolean; role: RoomRole }) => void;
   /** `channel` : « duel » entre les deux joueurs, « spectate » entre un joueur et un judge. `to` : destinataire. */
   "rtc:signal": (payload: { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
   "chat:message": (message: ChatMessage) => void;
+  /** Nombre de spectateurs présents dans la salle. */
+  "match:spectators": (payload: { matchId: string; count: number }) => void;
   /** Liste des appels ouverts / pris en charge, envoyée aux judges abonnés. */
   "judge:calls": (calls: JudgeCallSummary[]) => void;
 }
@@ -140,6 +158,8 @@ export interface ClientToServerEvents {
   "queue:join": (ack: Ack<QueueStatus>) => void;
   "queue:leave": (ack: Ack<QueueStatus>) => void;
   "match:join": (payload: { matchId: string }, ack: Ack<PublicMatch>) => void;
+  /** Quitte la salle d'un match (spectateur ou judge qui change de page). */
+  "match:leave": (payload: { matchId: string }) => void;
   "match:ready": (payload: { matchId: string }, ack: Ack) => void;
   "match:finish": (payload: { matchId: string }, ack: Ack) => void;
   "match:declare": (payload: DeclarePayload, ack: Ack) => void;
@@ -151,6 +171,8 @@ export interface ClientToServerEvents {
   "rtc:ice-servers": (ack: Ack<IceServer[]>) => void;
   "rtc:signal": (payload: { matchId: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
   "chat:history": (payload: { matchId: string }, ack: Ack<ChatMessage[]>) => void;
+  /** Matchs en direct qu'il est possible de regarder. */
+  "watch:list": (ack: Ack<LiveMatchSummary[]>) => void;
   "chat:send": (payload: { matchId: string; body: string }, ack: Ack) => void;
   /** Un joueur appelle un judge. */
   "judge:call": (payload: { matchId: string }, ack: Ack) => void;

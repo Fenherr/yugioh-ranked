@@ -14,6 +14,10 @@ export type Timings = { -readonly [K in keyof typeof TIMINGS]: number };
 
 export const STARTING_LP = 8000;
 
+/** Mode spectateur (pair-à-pair) : nombre maximal de spectateurs par match et débit vidéo envoyé à chacun. */
+export const MAX_SPECTATORS = 5;
+export const SPECTATOR_MAX_BITRATE = 500_000;
+
 /** Temps additionnel qu'un judge peut accorder (en minutes), et plafond cumulé par match. */
 export const JUDGE_EXTENSIONS_MIN = [1, 3, 5] as const;
 export const JUDGE_EXTENSION_MAX_MS = 15 * 60_000;

@@ -1,13 +1,14 @@
 "use client";
 
-import type { IceServer, RtcSignal } from "@ygo/shared";
+import { type IceServer, type RoomRole, type RtcSignal, SPECTATOR_MAX_BITRATE } from "@ygo/shared";
 import { useEffect, useRef, useState } from "react";
 import type { RealtimeSocket } from "./realtime";
 
-// Vidéo des joueurs vers un judge spectateur. Schéma simple et sans collision : le joueur fait
+// Vidéo des joueurs vers les judges et les spectateurs. Schéma simple et sans collision : le joueur fait
 // toujours l'offre, le judge ne fait que répondre (sa connexion naît à la réception de l'offre).
 
-type PeerPayload = { matchId: string; userId: string; present: boolean; role: "player" | "judge" };
+type PeerPayload = { matchId: string; userId: string; present: boolean; role: RoomRole };
+type Viewer = { session: number; role: "judge" | "spectator" };
 type SignalPayload = { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string };
 
 /** Serveurs ICE, demandés une fois connecté ; la promesse permet d'attendre s'ils ne sont pas encore là. */
@@ -24,7 +25,10 @@ function useIceServers(socket: RealtimeSocket, connected: boolean, enabled: bool
   return deferred.promise;
 }
 
-/** Côté joueur : envoie sa caméra et son micro à chaque judge présent dans la salle. */
+/**
+ * Côté joueur : envoie sa caméra et son micro à chaque judge (pleine qualité) et à chaque spectateur
+ * (qualité réduite, pour ménager la connexion du joueur) présent dans la salle.
+ */
 export function useSpectatorUplink({
   socket,
   connected,
@@ -38,18 +42,19 @@ export function useSpectatorUplink({
   localStream: MediaStream | null;
   enabled: boolean;
 }) {
-  // judgeId → numéro de session (incrémenté à chaque arrivée du judge pour repartir d'une connexion neuve)
-  const [judges, setJudges] = useState<Record<string, number>>({});
+  // viewerId → session (incrémentée à chaque arrivée pour repartir d'une connexion neuve) et rôle
+  const [viewers, setViewers] = useState<Record<string, Viewer>>({});
   const iceServers = useIceServers(socket, connected, enabled);
   const peers = useRef(new Map<string, { pc: RTCPeerConnection; session: number }>());
   const streamRef = useRef(localStream);
 
   useEffect(() => {
     const onPeer = (p: PeerPayload) => {
-      if (p.matchId !== matchId || p.role !== "judge") return;
-      setJudges((current) => {
+      if (p.matchId !== matchId || p.role === "player") return;
+      const role = p.role;
+      setViewers((current) => {
         const next = { ...current };
-        if (p.present) next[p.userId] = (current[p.userId] ?? 0) + 1;
+        if (p.present) next[p.userId] = { session: (current[p.userId]?.session ?? 0) + 1, role };
         else delete next[p.userId];
         return next;
       });
@@ -64,7 +69,7 @@ export function useSpectatorUplink({
         peer.pc.addIceCandidate(signal.candidate ?? undefined).catch(() => {});
       }
     };
-    const onDisconnect = () => setJudges({});
+    const onDisconnect = () => setViewers({});
     socket.on("rtc:peer", onPeer);
     socket.on("rtc:signal", onSignal);
     socket.on("disconnect", onDisconnect);
@@ -75,30 +80,38 @@ export function useSpectatorUplink({
     };
   }, [socket, matchId]);
 
-  // Création / fermeture des connexions selon les judges présents.
+  // Création / fermeture des connexions selon les judges et spectateurs présents.
   useEffect(() => {
     streamRef.current = localStream;
-    const active = enabled && localStream ? judges : {};
-    for (const [judgeId, peer] of peers.current) {
-      if (active[judgeId] !== peer.session) {
+    const active = enabled && localStream ? viewers : {};
+    for (const [viewerId, peer] of peers.current) {
+      if (active[viewerId]?.session !== peer.session) {
         peer.pc.close();
-        peers.current.delete(judgeId);
+        peers.current.delete(viewerId);
       }
     }
-    for (const [judgeId, session] of Object.entries(active)) {
-      if (peers.current.has(judgeId)) continue;
+    for (const [viewerId, { session, role }] of Object.entries(active)) {
+      if (peers.current.has(viewerId)) continue;
       void iceServers.then(async (servers) => {
-        if (judges[judgeId] !== session || peers.current.has(judgeId) || !streamRef.current) return;
+        if (viewers[viewerId]?.session !== session || peers.current.has(viewerId) || !streamRef.current) return;
         const pc = new RTCPeerConnection({ iceServers: servers });
-        peers.current.set(judgeId, { pc, session });
-        const send = (signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal, channel: "spectate", to: judgeId });
-        for (const track of streamRef.current.getTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [streamRef.current] });
+        peers.current.set(viewerId, { pc, session });
+        const send = (signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal, channel: "spectate", to: viewerId });
+        for (const track of streamRef.current.getTracks()) {
+          // Spectateurs : vidéo allégée (débit plafonné, résolution réduite) ; judges : pleine qualité.
+          const lighter = role === "spectator" && track.kind === "video";
+          pc.addTransceiver(track, {
+            direction: "sendonly",
+            streams: [streamRef.current],
+            ...(lighter && { sendEncodings: [{ maxBitrate: SPECTATOR_MAX_BITRATE, scaleResolutionDownBy: 1.5 }] }),
+          });
+        }
         pc.onicecandidate = ({ candidate }) => send({ kind: "candidate", candidate: candidate?.toJSON() ?? null });
         await pc.setLocalDescription();
         send({ kind: "description", description: pc.localDescription!.toJSON() });
       });
     }
-  }, [judges, enabled, localStream, iceServers, socket, matchId]);
+  }, [viewers, enabled, localStream, iceServers, socket, matchId]);
 
   // Changement de caméra / micro : remplacement des pistes envoyées aux judges.
   useEffect(() => {
@@ -119,7 +132,11 @@ export function useSpectatorUplink({
     };
   }, []);
 
-  return { watchingJudges: Object.keys(judges) };
+  const all = Object.values(viewers);
+  return {
+    watchingJudges: all.filter((v) => v.role === "judge").length,
+    spectators: all.filter((v) => v.role === "spectator").length,
+  };
 }
 
 /** Côté judge : reçoit la vidéo de chaque joueur (une connexion par joueur, créée à réception de son offre). */
