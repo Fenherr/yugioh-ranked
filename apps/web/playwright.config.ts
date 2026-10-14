@@ -28,7 +28,7 @@ export default defineConfig({
   },
   projects: [
     // Durées réelles, sur le serveur de dev.
-    { name: "duel", testMatch: /(duel|profile)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
+    { name: "duel", testMatch: /(duel|profile|admin)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],
@@ -63,6 +63,7 @@ export default defineConfig({
         BETTER_AUTH_URL: E2E_WEB,
         NEXT_PUBLIC_APP_URL: E2E_WEB,
         NEXT_PUBLIC_REALTIME_URL: E2E_REALTIME,
+        REALTIME_INTERNAL_URL: E2E_REALTIME,
       },
     },
   ],

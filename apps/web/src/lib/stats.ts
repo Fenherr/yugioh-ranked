@@ -1,13 +1,15 @@
 import "server-only";
 import { prisma } from "@ygo/db";
 import { PLACEMENT_MATCHES, TIERS, type TierName, tierFor } from "@ygo/shared";
+import { connection } from "next/server";
 import { cache } from "react";
 
 export const LEADERBOARD_PAGE_SIZE = 50;
 export const HISTORY_PAGE_SIZE = 20;
 
-// `banned` peut être NULL : un simple NOT(banned = true) exclurait ces lignes en SQL.
-const notBanned = { OR: [{ banned: false }, { banned: null }] };
+// Joueur non suspendu : jamais suspendu (`banned` faux ou NULL — un simple NOT(banned = true)
+// exclurait les NULL en SQL) ou suspension expirée.
+const notBanned = () => ({ OR: [{ banned: false }, { banned: null }, { banExpires: { lt: new Date() } }] });
 
 export type LeaderboardRow = {
   rank: number;
@@ -32,6 +34,7 @@ function tierBounds(tier: TierName) {
  * (il ne change pas quand on filtre par palier).
  */
 export async function getLeaderboard(page: number, tier: TierName | null) {
+  await connection(); // dépend de l'heure (suspensions expirées) : rendu à la requête
   const bounds = tier ? tierBounds(tier) : null;
   const min = bounds && Number.isFinite(bounds.min) ? bounds.min : -1e9;
   const max = bounds && Number.isFinite(bounds.max) ? bounds.max : 1e9;
@@ -45,7 +48,8 @@ export async function getLeaderboard(page: number, tier: TierName | null) {
         SELECT username, "displayUsername", image, rating, wins, losses, "matchesPlayed",
                RANK() OVER (ORDER BY rating DESC) AS rank
         FROM "user"
-        WHERE "matchesPlayed" >= ${PLACEMENT_MATCHES} AND username IS NOT NULL AND COALESCE(banned, false) = false
+        WHERE "matchesPlayed" >= ${PLACEMENT_MATCHES} AND username IS NOT NULL
+          AND (COALESCE(banned, false) = false OR "banExpires" < now())
       ) ranked
       WHERE rating >= ${min} AND rating < ${max}
       ORDER BY rank, username
@@ -54,7 +58,7 @@ export async function getLeaderboard(page: number, tier: TierName | null) {
       where: {
         matchesPlayed: { gte: PLACEMENT_MATCHES },
         username: { not: null },
-        ...notBanned,
+        ...notBanned(),
         rating: { gte: min, lt: max },
       },
     }),
@@ -81,14 +85,16 @@ export async function getLeaderboard(page: number, tier: TierName | null) {
 /** Rang global d'un joueur (null s'il est encore en placement). */
 export async function getRank(user: { rating: number; matchesPlayed: number }) {
   if (user.matchesPlayed < PLACEMENT_MATCHES) return null;
+  await connection();
   const above = await prisma.user.count({
-    where: { matchesPlayed: { gte: PLACEMENT_MATCHES }, ...notBanned, rating: { gt: user.rating } },
+    where: { matchesPlayed: { gte: PLACEMENT_MATCHES }, ...notBanned(), rating: { gt: user.rating } },
   });
   return above + 1;
 }
 
 /** Profil public d'un joueur (mémorisé le temps d'une requête : titre de page + contenu). */
 export const getProfile = cache(async (username: string) => {
+  await connection();
   const user = await prisma.user.findUnique({
     where: { username: username.toLowerCase() },
     select: {
@@ -103,6 +109,7 @@ export const getProfile = cache(async (username: string) => {
       losses: true,
       createdAt: true,
       banned: true,
+      banExpires: true,
     },
   });
   if (!user?.username) return null;
@@ -111,6 +118,7 @@ export const getProfile = cache(async (username: string) => {
     username: user.username,
     displayName: user.displayUsername ?? user.username,
     tier: tierFor(user.rating, user.matchesPlayed),
+    suspended: Boolean(user.banned) && (!user.banExpires || user.banExpires > new Date()),
     rank: await getRank(user),
   };
 });

@@ -12,6 +12,7 @@ import type { Authenticator } from "../src/auth.ts";
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 const PHASE_MS = 1_500;
+const INTERNAL_SECRET = "secret-interne-de-test";
 const RUN_ID = randomUUID().slice(0, 8);
 const createdUserIds: string[] = [];
 const clients: Client[] = [];
@@ -35,6 +36,7 @@ beforeAll(async () => {
       timings: { readyCheck: PHASE_MS, match: PHASE_MS, resultEntry: PHASE_MS, confirmation: PHASE_MS },
       matchmakingTickMs: 100,
       turn: { stunUrls: ["stun:stun.example.test:3478"], turnUrls: ["turn:turn.example.test:3478"], turnSecret: "secret", ttlSeconds: 60 },
+      internalSecret: INTERNAL_SECRET,
     },
     fakeAuth,
   );
@@ -343,5 +345,72 @@ describe("en jeu : PV, manches, présence et WebRTC", () => {
     expect(response.data[0]).toEqual({ urls: ["stun:stun.example.test:3478"] });
     expect(response.data[1]).toMatchObject({ urls: ["turn:turn.example.test:3478"], username: expect.stringMatching(/^\d+:/) });
     expect(response.data[1].credential).toBeTruthy();
+  });
+});
+
+describe("API interne d'administration", () => {
+  const call = (path: string, body: object = {}, secret: string | null = INTERNAL_SECRET) =>
+    fetch(`${url}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(secret ? { "x-internal-secret": secret } : {}) },
+      body: JSON.stringify(body),
+    });
+
+  it("refuse les appels sans le bon secret", async () => {
+    expect((await call("/internal/matches/x/cancel", {}, null)).status).toBe(401);
+    expect((await call("/internal/matches/x/cancel", {}, "mauvais-secret")).status).toBe(401);
+  });
+
+  it("tranche un litige : victoire attribuée, cotes mises à jour, joueurs prévenus", async () => {
+    const { matchId, p1, p2, p1Id, p2Id } = await matchTwoPlayers();
+    await readyBoth(matchId, p1, p2);
+    await p1.emitWithAck("match:declare", { matchId, claim: "WIN", score: "2-0", diceWinnerId: p1Id });
+    await p2.emitWithAck("match:dispute", { matchId });
+
+    const adminId = await createPlayer();
+    const completed = waitForState(p1, (m) => m.status === "COMPLETED");
+    const response = await call(`/internal/matches/${matchId}/resolve`, { resolution: "P2_WIN", adminId });
+    expect(response.status).toBe(200);
+    expect((await completed).outcome).toBe("P2_WIN");
+    expect(await ratingOf(p2Id)).toMatchObject({ wins: 1 });
+
+    // La décision est tracée dans le journal du match, au nom de l'admin.
+    const event = await prisma.matchEvent.findFirst({ where: { matchId, type: "ADMIN_RESOLVE" } });
+    expect(event).toMatchObject({ userId: adminId, payload: { resolution: "P2_WIN" } });
+
+    // Une résolution invalide ou répétée est refusée.
+    expect((await call(`/internal/matches/${matchId}/resolve`, { resolution: "N_IMPORTE_QUOI" })).status).toBe(400);
+    expect((await call(`/internal/matches/${matchId}/resolve`, { resolution: "P1_WIN" })).status).toBe(409);
+  });
+
+  it("annule un match en cours, sans changement de cote", async () => {
+    const { matchId, p1, p2, p1Id } = await matchTwoPlayers();
+    await readyBoth(matchId, p1, p2);
+    const cancelled = waitForState(p2, (m) => m.status === "CANCELLED");
+    expect((await call(`/internal/matches/${matchId}/cancel`)).status).toBe(200);
+    expect((await cancelled).cancelReason).toBe("ADMIN");
+    expect(await ratingOf(p1Id)).toMatchObject({ matchesPlayed: 0 });
+  });
+
+  it("déconnecte un joueur suspendu et le retire de la file", async () => {
+    const userId = await createPlayer();
+    const client = await connect(userId);
+    await client.emitWithAck("queue:join");
+    const disconnected = new Promise((resolve) => client.once("disconnect", resolve));
+    expect((await call(`/internal/users/${userId}/disconnect`)).status).toBe(200);
+    await disconnected;
+    expect(await server.queue.status(userId)).toEqual({ inQueue: false });
+  });
+
+  it("un joueur suspendu ne peut plus entrer en file (sauf suspension expirée)", async () => {
+    const bannedId = await createPlayer();
+    await prisma.user.update({ where: { id: bannedId }, data: { banned: true, banExpires: new Date(Date.now() + 60_000) } });
+    expect(await (await connect(bannedId)).emitWithAck("queue:join")).toMatchObject({ ok: false, error: "UNAUTHORIZED" });
+
+    const expiredId = await createPlayer();
+    await prisma.user.update({ where: { id: expiredId }, data: { banned: true, banExpires: new Date(Date.now() - 1_000) } });
+    const expired = await connect(expiredId);
+    expect(await expired.emitWithAck("queue:join")).toMatchObject({ ok: true });
+    await expired.emitWithAck("queue:leave");
   });
 });

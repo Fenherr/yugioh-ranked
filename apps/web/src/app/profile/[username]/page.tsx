@@ -99,7 +99,7 @@ function ProfileHeader({ profile }: { profile: Profile }) {
               : `En placement : ${profile.matchesPlayed}/${PLACEMENT_MATCHES} matchs`}{" "}
             · Inscrit en {profile.createdAt.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
           </p>
-          {profile.banned && <p className="text-sm text-destructive">Compte suspendu</p>}
+          {profile.suspended && <p className="text-sm text-destructive">Compte suspendu</p>}
         </div>
         <div className="text-right max-sm:basis-full max-sm:text-left">
           <p className="font-mono text-4xl font-bold tabular-nums">{Math.round(profile.rating)}</p>

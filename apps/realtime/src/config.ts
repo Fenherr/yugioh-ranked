@@ -11,6 +11,8 @@ export type RealtimeConfig = {
   timings: Timings;
   matchmakingTickMs: number;
   turn: TurnConfig;
+  /** Secret partagé avec le site pour l'API interne (actions d'administration). null = API désactivée. */
+  internalSecret: string | null;
 };
 
 /**
@@ -48,5 +50,6 @@ export function loadConfig(): RealtimeConfig {
       turnSecret: process.env.TURN_SECRET || null,
       ttlSeconds: 6 * 60 * 60,
     },
+    internalSecret: process.env.INTERNAL_API_SECRET || null,
   };
 }

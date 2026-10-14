@@ -9,6 +9,7 @@ import type {
 } from "@ygo/shared";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
+import { timingSafeEqual } from "node:crypto";
 import { Server, type Socket } from "socket.io";
 import type { Authenticator, AuthUser } from "./auth.ts";
 import type { RealtimeConfig } from "./config.ts";
@@ -164,6 +165,42 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
         const stillThere = (await io.in(room).fetchSockets()).some((s) => s.data.user.id === userId);
         if (!stillThere) io.to(room).emit("rtc:peer", { matchId: room.slice("match:".length), userId, present: false });
       }
+    });
+  });
+
+  // ─── API interne (appelée par le site, jamais par les navigateurs) ──────
+  fastify.register(async (internal) => {
+    internal.addHook("onRequest", async (request, reply) => {
+      const given = Buffer.from(String(request.headers["x-internal-secret"] ?? ""));
+      const expected = Buffer.from(config.internalSecret ?? "");
+      if (!config.internalSecret) return reply.code(503).send({ ok: false, error: "INTERNAL_API_DISABLED" });
+      if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+        return reply.code(401).send({ ok: false, error: "UNAUTHORIZED" });
+      }
+    });
+
+    type MatchParams = { Params: { id: string }; Body: { resolution?: string; adminId?: string } };
+    const RESOLUTIONS = ["P1_WIN", "P2_WIN", "DOUBLE_LOSS", "CANCEL"] as const;
+
+    // Décision sur un litige : victoire d'un joueur, défaite des deux, ou annulation.
+    internal.post<MatchParams>("/internal/matches/:id/resolve", async (request, reply) => {
+      const resolution = RESOLUTIONS.find((r) => r === request.body?.resolution);
+      if (!resolution) return reply.code(400).send({ ok: false, error: "INVALID_RESOLUTION" });
+      const result = await matches.apply(request.params.id, { type: "ADMIN_RESOLVE", resolution }, request.body?.adminId);
+      return reply.code(result.ok ? 200 : 409).send(result.ok ? { ok: true } : result);
+    });
+
+    // Annulation d'un match non terminé, quelle que soit sa phase.
+    internal.post<MatchParams>("/internal/matches/:id/cancel", async (request, reply) => {
+      const result = await matches.apply(request.params.id, { type: "ADMIN_CANCEL" }, request.body?.adminId);
+      return reply.code(result.ok ? 200 : 409).send(result.ok ? { ok: true } : result);
+    });
+
+    // Joueur suspendu : retiré de la file et déconnecté du temps réel.
+    internal.post<{ Params: { id: string } }>("/internal/users/:id/disconnect", async (request) => {
+      await queue.leave(request.params.id);
+      io.in(userRoom(request.params.id)).disconnectSockets(true);
+      return { ok: true };
     });
   });
 

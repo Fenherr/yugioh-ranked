@@ -3,3 +3,6 @@ export const TEST_PLAYERS = [
   { username: "testeur1", email: "testeur1@example.test", password: "DuelTest-2026!" },
   { username: "testeur2", email: "testeur2@example.test", password: "DuelTest-2026!" },
 ] as const;
+
+/** Compte administrateur de test (créé et promu automatiquement par les tests). */
+export const TEST_ADMIN = { username: "admin-e2e", email: "admin-e2e@example.test", password: "DuelTest-2026!" } as const;

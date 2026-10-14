@@ -217,3 +217,27 @@ describe("abandon", () => {
     expect(transition(base(), { type: "CONCEDE", userId: P1 }, at(1), TIMINGS)).toEqual({ ok: false, error: "WRONG_STATUS" });
   });
 });
+
+describe("administration", () => {
+  it("l'admin peut annuler un match à toute phase non terminée, sans classement", () => {
+    for (const state of [base(), inProgress(), run(inProgress(), [[{ type: "FINISH", userId: P1 }, at(MIN)]]).state]) {
+      const result = transition(state, { type: "ADMIN_CANCEL" }, at(2 * MIN), TIMINGS);
+      expect(result).toMatchObject({ ok: true, patch: { status: "CANCELLED", cancelReason: "ADMIN" } });
+      expect(result.ok && result.rated).toBeUndefined();
+    }
+  });
+
+  it("un match terminé ne peut plus être annulé", () => {
+    const done = run(inProgress(), [[{ type: "CONCEDE", userId: P1 }, at(MIN)]]).state;
+    expect(transition(done, { type: "ADMIN_CANCEL" }, at(2 * MIN), TIMINGS)).toEqual({ ok: false, error: "WRONG_STATUS" });
+  });
+
+  it("la défaite des deux joueurs peut aussi être prononcée sur un litige", () => {
+    const disputed = run(inProgress(), [
+      [{ type: "DECLARE", userId: P1, claim: "WIN", score: "2-0", diceWinnerId: P1 }, at(MIN)],
+      [{ type: "DISPUTE", userId: P2 }, at(2 * MIN)],
+    ]).state;
+    const result = transition(disputed, { type: "ADMIN_RESOLVE", resolution: "DOUBLE_LOSS" }, at(3 * MIN), TIMINGS);
+    expect(result).toMatchObject({ ok: true, patch: { status: "COMPLETED", outcome: "DOUBLE_LOSS" }, rated: "DOUBLE_LOSS" });
+  });
+});

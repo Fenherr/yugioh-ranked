@@ -2,7 +2,7 @@
 
 import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { TEST_PLAYERS } from "./fixtures";
+import { TEST_ADMIN, TEST_PLAYERS } from "./fixtures";
 
 type TestPlayer = (typeof TEST_PLAYERS)[number];
 
@@ -29,7 +29,8 @@ export async function resetTestPlayers() {
       [ids],
     );
     await db.query(
-      `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true
+      `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true,
+              banned = false, "banReason" = NULL, "banExpires" = NULL
        WHERE id = ANY($1)`,
       [ids],
     );
@@ -44,7 +45,28 @@ export async function ratingOf(player: TestPlayer) {
   });
 }
 
-async function signedInPage(context: BrowserContext, player: TestPlayer, baseURL: string) {
+/** Crée (si besoin) le compte admin de test et lui donne le rôle admin. */
+export async function ensureTestAdmin(baseURL: string) {
+  const exists = await withDb(async (db) => (await db.query(`SELECT 1 FROM "user" WHERE email = $1`, [TEST_ADMIN.email])).rowCount);
+  if (!exists) {
+    const response = await fetch(`${baseURL}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: baseURL },
+      body: JSON.stringify({ ...TEST_ADMIN, name: TEST_ADMIN.username }),
+    });
+    expect(response.ok, "création du compte admin de test").toBeTruthy();
+  }
+  await withDb((db) => db.query(`UPDATE "user" SET role = 'admin', "emailVerified" = true WHERE email = $1`, [TEST_ADMIN.email]));
+}
+
+/** Navigateur isolé, connecté avec le compte admin de test. */
+export async function adminPage(browser: Browser, baseURL: string) {
+  await ensureTestAdmin(baseURL);
+  const context = await browser.newContext({ baseURL });
+  return { page: await signedInPage(context, TEST_ADMIN, baseURL), close: () => context.close() };
+}
+
+async function signedInPage(context: BrowserContext, player: TestPlayer | typeof TEST_ADMIN, baseURL: string) {
   const response = await context.request.post("/api/auth/sign-in/email", {
     data: { email: player.email, password: player.password },
     headers: { origin: baseURL },

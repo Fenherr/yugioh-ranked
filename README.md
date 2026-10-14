@@ -26,6 +26,15 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 - **Discord** : [portail développeur](https://discord.com/developers/applications) → New Application → OAuth2. Redirect : `http://localhost:3000/api/auth/callback/discord`
 - **Google** : [console Google Cloud](https://console.cloud.google.com/apis/credentials) → Identifiants OAuth (application Web). Redirect : `http://localhost:3000/api/auth/callback/google`
 
+## Administration
+
+Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs à l'inscription (menu utilisateur → « Administration », ou `/admin`).
+
+- **Matchs et litiges** : litiges à trancher (victoire de l'un, défaite des deux, annulation) d'après le journal horodaté du match (PV, manches, déclarations…), avec alerte si le score saisi en jeu contredit la déclaration ; annulation d'un match bloqué.
+- **Joueurs** : recherche par pseudo ou email, suspension (1 j, 7 j, 30 j ou définitive, avec motif) et levée. Une suspension révoque les sessions, annule les matchs en cours et déconnecte le joueur du temps réel.
+
+Les décisions passent par l'API interne du serveur temps réel (`INTERNAL_API_SECRET`, partagé entre les deux applications) pour que les cotes et la diffusion aux joueurs suivent exactement le même chemin qu'un match normal.
+
 ## Jouer seul en local (adversaire fictif)
 
 Lancez une recherche de duel dans le navigateur, puis dans un autre terminal :
@@ -57,7 +66,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

@@ -1,0 +1,122 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { isSuspended, searchPlayers } from "@/lib/admin";
+import { requireAdmin } from "@/lib/session";
+import { ActionButton, BanForm } from "../action-button";
+import { banPlayerAction, unbanPlayerAction } from "../actions";
+
+export const metadata: Metadata = { title: "Joueurs" };
+
+type Props = PageProps<"/admin/players">;
+
+export default function AdminPlayersPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-muted" />}>
+      <Players searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Players({ searchParams }: { searchParams: Props["searchParams"] }) {
+  const admin = await requireAdmin();
+  const { q } = await searchParams;
+  const query = typeof q === "string" ? q : "";
+  const players = await searchPlayers(query);
+
+  return (
+    <>
+      <form className="flex gap-2" role="search">
+        <input
+          name="q"
+          defaultValue={query}
+          placeholder="Pseudo ou email"
+          aria-label="Rechercher un joueur"
+          className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
+        />
+        <Button type="submit">Rechercher</Button>
+      </form>
+
+      <Card>
+        <CardContent className="overflow-x-auto">
+          {players.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Aucun joueur trouvé.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="py-2 pr-3">
+                    Joueur
+                  </th>
+                  <th scope="col" className="py-2 pr-3 max-md:hidden">
+                    Email
+                  </th>
+                  <th scope="col" className="py-2 pr-3 text-right">
+                    Cote
+                  </th>
+                  <th scope="col" className="py-2 pr-3">
+                    Statut
+                  </th>
+                  <th scope="col" className="py-2">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {players.map((player) => {
+                  const suspended = isSuspended(player);
+                  const name = player.displayUsername ?? player.username;
+                  return (
+                    <tr key={player.id} className="border-t align-middle">
+                      <td className="py-2 pr-3">
+                        {player.username ? (
+                          <Link href={`/profile/${player.username}`} className="font-medium hover:underline">
+                            {name}
+                          </Link>
+                        ) : (
+                          <span className="text-muted-foreground">(sans pseudo)</span>
+                        )}
+                        {player.role === "admin" && <span className="ml-2 text-xs text-primary">admin</span>}
+                      </td>
+                      <td className="py-2 pr-3 text-muted-foreground max-md:hidden">{player.email}</td>
+                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                        {Math.round(player.rating)}
+                        <span className="ml-1 text-xs text-muted-foreground">({player.matchesPlayed})</span>
+                      </td>
+                      <td className="py-2 pr-3 text-xs">
+                        {suspended ? (
+                          <span className="text-destructive">
+                            Suspendu{" "}
+                            {player.banExpires
+                              ? `jusqu'au ${player.banExpires.toLocaleDateString("fr-FR")}`
+                              : "définitivement"}
+                            {player.banReason && <span className="block text-muted-foreground">« {player.banReason} »</span>}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Actif</span>
+                        )}
+                      </td>
+                      <td className="py-2 text-right">
+                        {player.id === admin.id || player.role === "admin" ? null : suspended ? (
+                          <ActionButton
+                            action={unbanPlayerAction.bind(null, player.id)}
+                            label="Lever la suspension"
+                            confirm={`Lever la suspension de ${name} ?`}
+                          />
+                        ) : (
+                          <BanForm ban={banPlayerAction.bind(null, player.id)} />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+}

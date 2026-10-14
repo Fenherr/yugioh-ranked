@@ -219,5 +219,5 @@ Toutes les questions ont été tranchées et intégrées au §1. Pas de domaine 
 | 3. Salle de match : WebRTC, micro, PV, manches | ✅ |
 | 4. Résultats et tests E2E à deux navigateurs | ✅ |
 | 5. Classement, profils, historique | ✅ |
-| 6. Administration (litiges, bans), finitions | ⏳ |
+| 6. Administration (litiges, bans), finitions | ✅ |
 | 7. Déploiement | ⏳ |

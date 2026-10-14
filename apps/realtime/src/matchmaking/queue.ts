@@ -41,9 +41,10 @@ export class MatchmakingQueue {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, emailVerified: true, banned: true, rating: true, queueBanUntil: true },
+      select: { username: true, emailVerified: true, banned: true, banExpires: true, rating: true, queueBanUntil: true },
     });
-    if (!user || user.banned) return { ok: false, error: "UNAUTHORIZED" };
+    const suspended = user?.banned && (!user.banExpires || user.banExpires > new Date());
+    if (!user || suspended) return { ok: false, error: "UNAUTHORIZED" };
     if (!user.username || !user.emailVerified) return { ok: false, error: "PROFILE_INCOMPLETE" };
     if (user.queueBanUntil && user.queueBanUntil > new Date()) {
       return { ok: false, error: "QUEUE_COOLDOWN", until: user.queueBanUntil.toISOString() };

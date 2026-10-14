@@ -89,7 +89,7 @@ export class MatchService {
    * Applique une action (joueur ou minuteur) : calcule la transition, l'écrit en base avec un verrou
    * optimiste (champ `version`), met à jour les cotes si le match se termine, puis programme le minuteur suivant.
    */
-  async apply(matchId: string, action: MatchAction): Promise<ActionResult> {
+  async apply(matchId: string, action: MatchAction, actorId?: string): Promise<ActionResult> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const row = await prisma.match.findUnique({ where: { id: matchId }, include: matchInclude });
       if (!row) return { ok: false, error: "NOT_FOUND" };
@@ -107,7 +107,8 @@ export class MatchService {
         await tx.matchEvent.create({
           data: {
             matchId,
-            userId: "userId" in action ? action.userId : null,
+            // Auteur de l'action : le joueur, ou l'administrateur pour une décision d'arbitrage.
+            userId: "userId" in action ? action.userId : (actorId ?? null),
             type: action.type,
             payload: actionPayload(action),
           },

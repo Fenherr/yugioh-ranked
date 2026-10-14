@@ -49,6 +49,8 @@ export type MatchAction =
   /** « Match terminé » : passe en saisie du résultat avant la fin du chrono. */
   | { type: "FINISH"; userId: string }
   | { type: "ADMIN_RESOLVE"; resolution: MatchOutcome | "CANCEL" }
+  /** Annulation par un administrateur d'un match non terminé (match bloqué, joueur suspendu…). */
+  | { type: "ADMIN_CANCEL" }
   // Minuteurs (déclenchés par le serveur)
   | { type: "READY_TIMEOUT" }
   | { type: "TIME_UP" }
@@ -208,5 +210,9 @@ export function transition(state: MatchState, action: MatchAction, now: Date, ti
     case "ADMIN_RESOLVE":
       if (state.status !== "DISPUTED") return fail("WRONG_STATUS");
       return action.resolution === "CANCEL" ? cancel("ADMIN", now) : complete(action.resolution, now);
+
+    case "ADMIN_CANCEL":
+      if (isFinal(state.status)) return fail("WRONG_STATUS");
+      return cancel("ADMIN", now);
   }
 }
