@@ -20,3 +20,10 @@ export async function requireAdmin() {
   if (user.role !== "admin") redirect("/");
   return user;
 }
+
+/** Judges (arbitres) et administrateurs. */
+export async function requireJudge() {
+  const user = await requireUser();
+  if (user.role !== "judge" && user.role !== "admin") redirect("/");
+  return user;
+}

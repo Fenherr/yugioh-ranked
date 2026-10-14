@@ -35,6 +35,15 @@ Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs �
 
 Les décisions passent par l'API interne du serveur temps réel (`INTERNAL_API_SECRET`, partagé entre les deux applications) pour que les cotes et la diffusion aux joueurs suivent exactement le même chemin qu'un match normal.
 
+## Judges (arbitres)
+
+Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre « Judge & chat »). Un chat s'ouvre entre les deux joueurs et le judge.
+
+- **Nommer un judge** : Administration → Joueurs → « Nommer judge ». Les administrateurs sont judges d'office.
+- **Tableau des appels** (`/judge`, lien « Judge » dans l'en-tête) : mis à jour en direct, avec notification des nouveaux appels.
+- **Salle d'arbitrage** : le judge voit les deux terrains en direct (sans caméra ni micro de son côté), les PV et les manches, et dispose d'outils : temps additionnel (+1, +3, +5 min, 15 min au plus par match), correction des PV et des manches, perte de manche, décision sur le match (avec mise à jour des cotes), clôture de l'appel.
+- Seul le judge qui a pris l'appel (ou un administrateur) peut agir ; les autres judges peuvent observer. Chaque action est annoncée dans le chat et tracée dans le journal du match (visible dans l'administration, avec la transcription du chat).
+
 ## Jouer seul en local (adversaire fictif)
 
 Lancez une recherche de duel dans le navigateur, puis dans un autre terminal :
@@ -66,7 +75,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs) |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.
@@ -101,5 +110,5 @@ packages/db       Schéma Prisma 7 + client partagé
 | `npm run test:e2e` | Duel complet à deux navigateurs (Playwright) |
 | `npm run build` | Build de production |
 | `npm run lint` | ESLint |
-| `npm run db:migrate` | Applique / crée les migrations |
+| `npm run db:migrate` | Applique / crée les migrations (puis **redémarrer `npm run dev`** : le serveur de dev garde sinon l'ancien client Prisma en mémoire) |
 | `npm run db:studio` | Explorateur de la base (Prisma Studio) |

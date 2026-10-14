@@ -25,7 +25,7 @@ model User {
   username        String?   @unique
   displayUsername String?
 
-  // plugin admin
+  // plugin admin — rôles : "user", "judge" (arbitre), "admin"
   role            String?   @default("user")
   banned          Boolean?  @default(false)
   banReason       String?
@@ -46,6 +46,9 @@ model User {
   matchesAsP1     Match[]        @relation("player1")
   matchesAsP2     Match[]        @relation("player2")
   ratingChanges   RatingChange[]
+  judgeCallsOpened  JudgeCall[]   @relation("callOpenedBy")
+  judgeCallsHandled JudgeCall[]   @relation("callJudge")
+  chatMessages      ChatMessage[]
 
   @@index([rating])
   @@map("user")
@@ -153,6 +156,8 @@ model Match {
 
   ratingChanges RatingChange[]
   events        MatchEvent[]
+  judgeCalls    JudgeCall[]
+  chatMessages  ChatMessage[]
 
   @@index([player1Id, createdAt])
   @@index([player2Id, createdAt])
@@ -189,4 +194,44 @@ model MatchEvent {
 
   @@index([matchId, createdAt])
   @@map("match_event")
+}
+
+// ─── Judges (arbitrage en direct) ──────────────────────────────────────
+
+enum JudgeCallStatus {
+  OPEN   // en attente d'un judge
+  TAKEN  // pris en charge
+  CLOSED // clôturé
+}
+
+model JudgeCall {
+  id         String          @id @default(cuid())
+  matchId    String
+  match      Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  openedById String
+  openedBy   User            @relation("callOpenedBy", fields: [openedById], references: [id], onDelete: Cascade)
+  judgeId    String?
+  judge      User?           @relation("callJudge", fields: [judgeId], references: [id], onDelete: SetNull)
+  status     JudgeCallStatus @default(OPEN)
+  createdAt  DateTime        @default(now())
+  takenAt    DateTime?
+  closedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([matchId])
+  @@map("judge_call")
+}
+
+// Chat d'un match (joueurs + judge). Les messages système retracent les appels.
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  authorId  String?  // null = message système
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([matchId, createdAt])
+  @@map("chat_message")
 }

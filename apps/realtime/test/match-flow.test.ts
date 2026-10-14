@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@ygo/db";
-import type { ClientToServerEvents, PublicMatch, ServerToClientEvents } from "@ygo/shared";
+import type { ClientToServerEvents, JudgeCallSummary, PublicMatch, ServerToClientEvents } from "@ygo/shared";
 import { io as connectClient, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRealtimeServer } from "../src/app.ts";
@@ -55,7 +55,7 @@ afterAll(async () => {
   await server.close();
 });
 
-async function createPlayer(overrides: { rating?: number; username?: string | null } = {}) {
+async function createPlayer(overrides: { rating?: number; username?: string | null; role?: string } = {}) {
   const id = randomUUID();
   const tag = `${RUN_ID}-${id.slice(0, 8)}`;
   await prisma.user.create({
@@ -66,6 +66,7 @@ async function createPlayer(overrides: { rating?: number; username?: string | nu
       emailVerified: true,
       username: overrides.username === undefined ? `t${tag}` : overrides.username,
       rating: overrides.rating ?? 1500,
+      role: overrides.role ?? "user",
     },
   });
   createdUserIds.push(id);
@@ -324,7 +325,12 @@ describe("en jeu : PV, manches, présence et WebRTC", () => {
 
     const relayed = new Promise((resolve) => b.once("rtc:signal", resolve));
     a.emit("rtc:signal", { matchId, signal: { kind: "description", description: { type: "offer", sdp: "v=0" } } });
-    expect(await relayed).toEqual({ matchId, from: ids[0], signal: { kind: "description", description: { type: "offer", sdp: "v=0" } } });
+    expect(await relayed).toEqual({
+      matchId,
+      from: ids[0],
+      channel: "duel",
+      signal: { kind: "description", description: { type: "offer", sdp: "v=0" } },
+    });
 
     // Un intrus qui n'a pas rejoint la salle ne peut rien relayer.
     const intruder = await connect(await createPlayer());
@@ -413,5 +419,137 @@ describe("API interne d'administration", () => {
     const expired = await connect(expiredId);
     expect(await expired.emitWithAck("queue:join")).toMatchObject({ ok: true });
     await expired.emitWithAck("queue:leave");
+  });
+});
+
+describe("judges : appel, chat et pouvoirs", () => {
+  type ChatMsg = Parameters<ServerToClientEvents["chat:message"]>[0];
+  const nextChat = (client: Client, predicate: (m: ChatMsg) => boolean = () => true) =>
+    new Promise<ChatMsg>((resolve) => {
+      const listener = (m: ChatMsg) => {
+        if (!predicate(m)) return;
+        client.off("chat:message", listener);
+        resolve(m);
+      };
+      client.on("chat:message", listener);
+    });
+
+  /** Match démarré, appel lancé par le joueur 1, pris en charge par un judge présent dans la salle. */
+  async function judgedMatch() {
+    const players = await matchTwoPlayers();
+    await readyBoth(players.matchId, players.p1, players.p2);
+    const judgeId = await createPlayer({ role: "judge" });
+    const judge = await connect(judgeId);
+
+    const subscribed = await judge.emitWithAck("judge:subscribe");
+    if (!subscribed.ok) throw new Error(subscribed.error);
+    const callsUpdate = new Promise<JudgeCallSummary[]>((resolve) => judge.once("judge:calls", resolve));
+    const called = nextChat(players.p2, (m) => m.author === null);
+    expect(await players.p1.emitWithAck("judge:call", { matchId: players.matchId })).toEqual({ ok: true });
+    expect((await called).body).toMatch(/appelle un judge/);
+    const call = (await callsUpdate).find((c) => c.matchId === players.matchId)!;
+    expect(call).toMatchObject({ status: "OPEN", judge: null });
+
+    // Le judge rejoint la salle en spectateur : les joueurs le voient arriver avec le rôle « judge ».
+    const seen = new Promise((resolve) =>
+      players.p1.on("rtc:peer", (p) => p.userId === judgeId && p.present && p.role === "judge" && resolve(p)),
+    );
+    expect(await judge.emitWithAck("match:join", { matchId: players.matchId })).toMatchObject({ ok: true });
+    await seen;
+    const taken = waitForState(players.p1, (m) => m.judgeCall?.status === "TAKEN");
+    expect(await judge.emitWithAck("judge:take", { callId: call.id })).toEqual({ ok: true, data: { matchId: players.matchId } });
+    expect((await taken).judgeCall?.judgeName).toBeTruthy();
+    return { ...players, judge, judgeId, callId: call.id };
+  }
+
+  it("un joueur appelle, un judge prend l'appel ; un seul appel à la fois, réservé aux joueurs", async () => {
+    const { matchId, p1, p2, callId } = await judgedMatch();
+    expect(await p2.emitWithAck("judge:call", { matchId })).toMatchObject({ ok: false, error: "CALL_ALREADY_OPEN" });
+
+    // Un second judge ne peut pas reprendre l'appel ni agir sur le match.
+    const other = await connect(await createPlayer({ role: "judge" }));
+    expect(await other.emitWithAck("judge:take", { callId })).toMatchObject({ ok: false, error: "CALL_ALREADY_OPEN" });
+    expect(await other.emitWithAck("judge:extend", { matchId, minutes: 1 })).toMatchObject({ ok: false, error: "FORBIDDEN" });
+
+    // Un simple joueur n'a accès ni au tableau des appels ni aux pouvoirs.
+    expect(await p1.emitWithAck("judge:subscribe")).toMatchObject({ ok: false, error: "FORBIDDEN" });
+    expect(await p1.emitWithAck("judge:decide", { matchId, outcome: "P1_WIN" })).toMatchObject({ ok: false, error: "FORBIDDEN" });
+    const outsider = await connect(await createPlayer());
+    expect(await outsider.emitWithAck("judge:call", { matchId })).toMatchObject({ ok: false, error: "NOT_A_PLAYER" });
+  });
+
+  it("chat partagé entre les joueurs et le judge, fermé aux autres, avec anti-flood", async () => {
+    const { matchId, p1, p2, judge } = await judgedMatch();
+    const text = "Il a activé deux fois la même carte";
+    const toP2 = nextChat(p2, (m) => m.body === text);
+    const toJudge = nextChat(judge, (m) => m.body === text);
+    expect(await p1.emitWithAck("chat:send", { matchId, body: `  ${text}  ` })).toEqual({ ok: true });
+    expect((await toP2).author).toMatchObject({ role: "player" });
+    await toJudge;
+
+    const reply = nextChat(p1, (m) => m.author?.role === "judge");
+    await judge.emitWithAck("chat:send", { matchId, body: "Je regarde la vidéo." });
+    expect((await reply).body).toBe("Je regarde la vidéo.");
+
+    const history = await p2.emitWithAck("chat:history", { matchId });
+    if (!history.ok) throw new Error(history.error);
+    expect(history.data.map((m) => m.body)).toEqual(expect.arrayContaining([text, "Je regarde la vidéo."]));
+
+    const outsider = await connect(await createPlayer());
+    expect(await outsider.emitWithAck("chat:send", { matchId, body: "coucou" })).toMatchObject({ ok: false, error: "NOT_FOUND" });
+    expect(await outsider.emitWithAck("chat:history", { matchId })).toMatchObject({ ok: false, error: "NOT_FOUND" });
+    expect(await p1.emitWithAck("chat:send", { matchId, body: "   " })).toMatchObject({ ok: false, error: "MESSAGE_INVALID" });
+
+    const results = [];
+    for (let i = 0; i < 6; i++) results.push(await p2.emitWithAck("chat:send", { matchId, body: `msg ${i}` }));
+    expect(results.filter((r) => !r.ok)).toHaveLength(1);
+  });
+
+  it("vidéo vers le judge : un signal adressé n'arrive qu'à son destinataire", async () => {
+    const { matchId, p1, p2, judge, judgeId } = await judgedMatch();
+    let leaked = false;
+    p2.on("rtc:signal", (s) => {
+      if (s.channel === "spectate") leaked = true;
+    });
+    const received = new Promise((resolve) => judge.once("rtc:signal", resolve));
+    p1.emit("rtc:signal", { matchId, channel: "spectate", to: judgeId, signal: { kind: "restart" } });
+    expect(await received).toMatchObject({ channel: "spectate", to: judgeId, signal: { kind: "restart" } });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toBe(false);
+  });
+
+  it("pouvoirs du judge : temps additionnel, correction, perte de manche, décision", async () => {
+    const { matchId, p1, p2, p2Id, judge, callId } = await judgedMatch();
+
+    // +1 min : le chrono (1,5 s dans ce test) est repoussé, le minuteur ne coupe plus le match.
+    const extended = waitForState(p1, (m) => m.extensionMs === 60_000);
+    expect(await judge.emitWithAck("judge:extend", { matchId, minutes: 1 })).toEqual({ ok: true });
+    await extended;
+    expect(await judge.emitWithAck("judge:extend", { matchId, minutes: 2 })).toMatchObject({ ok: false, error: "INVALID_DECLARATION" });
+    await new Promise((resolve) => setTimeout(resolve, PHASE_MS + 500));
+    expect((await server.matches.get(matchId))!.status).toBe("IN_PROGRESS");
+
+    // Correction directe des PV et des manches.
+    const fixed = waitForState(p2, (m) => m.live.lp[0] === 3200);
+    expect(await judge.emitWithAck("judge:set-live", { matchId, lp: [3200, 8000], games: [1, 0] })).toEqual({ ok: true });
+    expect((await fixed).live).toMatchObject({ lp: [3200, 8000], games: [1, 0], game: 2 });
+
+    // Perte de manche infligée au joueur 1 : la manche va au joueur 2.
+    const penalty = waitForState(p2, (m) => m.live.games[1] === 1);
+    expect(await judge.emitWithAck("judge:game-loss", { matchId, slot: 0 })).toEqual({ ok: true });
+    await penalty;
+
+    // Attribution du match : fin immédiate, cotes mises à jour, appel clôturé automatiquement.
+    const completed = waitForState(p1, (m) => m.status === "COMPLETED");
+    expect(await judge.emitWithAck("judge:decide", { matchId, outcome: "P2_WIN" })).toEqual({ ok: true });
+    expect(await completed).toMatchObject({ outcome: "P2_WIN" });
+    expect(await ratingOf(p2Id)).toMatchObject({ wins: 1 });
+    await expect.poll(async () => (await prisma.judgeCall.findUnique({ where: { id: callId } }))?.status).toBe("CLOSED");
+
+    // Tout est tracé dans le journal du match, au nom du judge.
+    const types = (await prisma.matchEvent.findMany({ where: { matchId }, orderBy: { createdAt: "asc" } })).map((e) => e.type);
+    expect(types).toEqual(
+      expect.arrayContaining(["JUDGE_CALL", "JUDGE_TAKE", "JUDGE_EXTEND", "JUDGE_JUDGE_SET", "JUDGE_GAME_LOST", "JUDGE_DECISION"]),
+    );
   });
 });

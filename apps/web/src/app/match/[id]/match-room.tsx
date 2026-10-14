@@ -18,8 +18,10 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { MatchChat } from "@/components/match-chat";
 import { useLocalMedia } from "@/lib/media";
 import { usePeerConnection } from "@/lib/peer";
+import { useSpectatorUplink } from "@/lib/spectate";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 import { DeclareDialog } from "./declare-dialog";
@@ -111,6 +113,11 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     enabled: mediaActive && opponentId !== "",
   });
 
+  // Les judges présents dans la salle reçoivent aussi la caméra et le micro du joueur.
+  const uplink = useSpectatorUplink({ socket, connected, matchId, localStream: media.stream, enabled: mediaActive });
+  // Ouvert / replié : conservé ici car le chat change de place à la fin du match.
+  const [chatOpen, setChatOpen] = useState(false);
+
   // Raccourci clavier M : couper / rétablir le micro (hors saisie de texte).
   const { toggleMic } = media;
   useEffect(() => {
@@ -176,6 +183,11 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
           >
             <Clock className="size-6" />
             {formatCountdown(remaining)}
+            {match.extensionMs > 0 && match.status === "IN_PROGRESS" && (
+              <span className="text-sm text-primary" title="Temps additionnel accordé par un judge">
+                +{Math.round(match.extensionMs / 60_000)} min
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -198,13 +210,39 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
               <PlayerCard player={me} label="Vous" showReady={match.status === "READY_CHECK"} />
               <PlayerCard player={opponent} label="Adversaire" showReady={match.status === "READY_CHECK"} />
             </div>
+            <MatchChat
+              socket={socket}
+              connected={connected}
+              matchId={matchId}
+              userId={userId}
+              judgeCall={match.judgeCall}
+              canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
+              watchingJudges={uplink.watchingJudges.length}
+              collapsible
+              open={chatOpen}
+              onOpenChange={setChatOpen}
+            />
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <PlayerCard player={me} label="Vous" showReady={false} />
-          <PlayerCard player={opponent} label="Adversaire" showReady={false} />
-        </div>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PlayerCard player={me} label="Vous" showReady={false} />
+            <PlayerCard player={opponent} label="Adversaire" showReady={false} />
+          </div>
+          <MatchChat
+            socket={socket}
+            connected={connected}
+            matchId={matchId}
+            userId={userId}
+            judgeCall={match.judgeCall}
+            canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
+            watchingJudges={uplink.watchingJudges.length}
+            collapsible
+            open={chatOpen}
+            onOpenChange={setChatOpen}
+          />
+        </>
       )}
 
       {match.status !== "READY_CHECK" && match.status !== "CANCELLED" && (

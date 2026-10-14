@@ -35,6 +35,10 @@ export type PublicMatch = {
   ratingChanges: RatingDelta[];
   /** PV, manches et historique (index 0 = players[0]). */
   live: LiveState;
+  /** Appel à un judge en cours (null si aucun). */
+  judgeCall: { id: string; status: "OPEN" | "TAKEN"; judgeId: string | null; judgeName: string | null } | null;
+  /** Temps additionnel accordé par les judges (ms). */
+  extensionMs: number;
   /** Heure du serveur, pour corriger le décalage d'horloge des chronos côté client. */
   serverNow: string;
 };
@@ -51,7 +55,34 @@ export type ActionError =
   | "IN_MATCH"
   | "QUEUE_COOLDOWN"
   | "PROFILE_INCOMPLETE"
+  | "FORBIDDEN"
+  | "CALL_ALREADY_OPEN"
+  | "MESSAGE_INVALID"
   | LiveError;
+
+export type UserRole = "user" | "judge" | "admin";
+
+/** Message du chat d'un match. `author` null = message système (appel, prise en charge…). */
+export type ChatMessage = {
+  id: string;
+  matchId: string;
+  author: { id: string; name: string; role: "player" | "judge" } | null;
+  body: string;
+  createdAt: string;
+};
+
+export const CHAT_MAX_LENGTH = 500;
+
+/** Appel visible dans le tableau des judges. */
+export type JudgeCallSummary = {
+  id: string;
+  matchId: string;
+  status: "OPEN" | "TAKEN";
+  createdAt: string;
+  openedBy: string;
+  players: [string, string];
+  judge: { id: string; name: string } | null;
+};
 
 /** Action d'un joueur sur l'état en jeu : toujours sur ses propres PV / manches. */
 export type LiveCommand =
@@ -92,9 +123,13 @@ export interface ServerToClientEvents {
   "match:state": (match: PublicMatch) => void;
   /** Envoyé à la connexion si le joueur a un match en cours. */
   "session:active-match": (payload: { matchId: string } | null) => void;
-  /** Présence d'un joueur dans la salle du match (connexion / déconnexion). */
-  "rtc:peer": (payload: { matchId: string; userId: string; present: boolean }) => void;
-  "rtc:signal": (payload: { matchId: string; from: string; signal: RtcSignal }) => void;
+  /** Présence dans la salle du match (joueur ou judge spectateur). */
+  "rtc:peer": (payload: { matchId: string; userId: string; present: boolean; role: "player" | "judge" }) => void;
+  /** `channel` : « duel » entre les deux joueurs, « spectate » entre un joueur et un judge. `to` : destinataire. */
+  "rtc:signal": (payload: { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
+  "chat:message": (message: ChatMessage) => void;
+  /** Liste des appels ouverts / pris en charge, envoyée aux judges abonnés. */
+  "judge:calls": (calls: JudgeCallSummary[]) => void;
 }
 
 export type SessionSnapshot = { queue: QueueStatus; activeMatchId: string | null };
@@ -114,5 +149,17 @@ export interface ClientToServerEvents {
   "live:action": (payload: { matchId: string; command: LiveCommand }, ack: Ack) => void;
   /** Serveurs STUN/TURN (identifiants TURN temporaires). */
   "rtc:ice-servers": (ack: Ack<IceServer[]>) => void;
-  "rtc:signal": (payload: { matchId: string; signal: RtcSignal }) => void;
+  "rtc:signal": (payload: { matchId: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
+  "chat:history": (payload: { matchId: string }, ack: Ack<ChatMessage[]>) => void;
+  "chat:send": (payload: { matchId: string; body: string }, ack: Ack) => void;
+  /** Un joueur appelle un judge. */
+  "judge:call": (payload: { matchId: string }, ack: Ack) => void;
+  // Actions réservées aux judges et admins
+  "judge:subscribe": (ack: Ack<JudgeCallSummary[]>) => void;
+  "judge:take": (payload: { callId: string }, ack: Ack<{ matchId: string }>) => void;
+  "judge:close": (payload: { callId: string }, ack: Ack) => void;
+  "judge:extend": (payload: { matchId: string; minutes: number }, ack: Ack) => void;
+  "judge:set-live": (payload: { matchId: string; lp: [number, number]; games: [number, number] }, ack: Ack) => void;
+  "judge:game-loss": (payload: { matchId: string; slot: 0 | 1 }, ack: Ack) => void;
+  "judge:decide": (payload: { matchId: string; outcome: MatchOutcome }, ack: Ack) => void;
 }

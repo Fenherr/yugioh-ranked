@@ -36,6 +36,10 @@ export async function getMatchForAdmin(id: string) {
       player1: playerSelect,
       player2: playerSelect,
       events: { orderBy: { createdAt: "asc" } },
+      chatMessages: {
+        orderBy: { createdAt: "asc" },
+        include: { author: { select: { username: true, displayUsername: true } } },
+      },
       ratingChanges: { select: { userId: true, ratingBefore: true, ratingAfter: true } },
     },
   });

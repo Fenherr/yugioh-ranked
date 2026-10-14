@@ -2,7 +2,7 @@
 
 import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { TEST_ADMIN, TEST_PLAYERS } from "./fixtures";
+import { TEST_ADMIN, TEST_JUDGE, TEST_PLAYERS } from "./fixtures";
 
 type TestPlayer = (typeof TEST_PLAYERS)[number];
 
@@ -17,7 +17,9 @@ async function withDb<T>(fn: (db: Client) => Promise<T>) {
 }
 
 /** Crée un compte via l'API d'inscription s'il n'existe pas encore (email confirmé directement en base). */
-async function ensureAccount(baseURL: string, account: TestPlayer | typeof TEST_ADMIN) {
+type TestAccount = TestPlayer | typeof TEST_ADMIN | typeof TEST_JUDGE;
+
+async function ensureAccount(baseURL: string, account: TestAccount) {
   const exists = await withDb(async (db) => (await db.query(`SELECT 1 FROM "user" WHERE email = $1`, [account.email])).rowCount);
   if (!exists) {
     const response = await fetch(`${baseURL}/api/auth/sign-up/email`, {
@@ -66,6 +68,14 @@ export async function ensureTestAdmin(baseURL: string) {
   await withDb((db) => db.query(`UPDATE "user" SET role = 'admin' WHERE email = $1`, [TEST_ADMIN.email]));
 }
 
+/** Navigateur isolé, connecté avec le compte judge de test (rôle « judge »). */
+export async function judgePage(browser: Browser, baseURL: string) {
+  await ensureAccount(baseURL, TEST_JUDGE);
+  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge' WHERE email = $1`, [TEST_JUDGE.email]));
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  return { page: await signedInPage(context, TEST_JUDGE, baseURL), close: () => context.close() };
+}
+
 /** Navigateur isolé, connecté avec le compte admin de test. */
 export async function adminPage(browser: Browser, baseURL: string) {
   await ensureTestAdmin(baseURL);
@@ -79,7 +89,7 @@ const signIn = (context: BrowserContext, player: { email: string; password: stri
     headers: { origin: baseURL },
   });
 
-async function signedInPage(context: BrowserContext, player: TestPlayer | typeof TEST_ADMIN, baseURL: string) {
+async function signedInPage(context: BrowserContext, player: TestAccount, baseURL: string) {
   // En production, Better Auth limite les connexions par IP (3 / 10 s) : on attend le délai indiqué puis on réessaie.
   let response = await signIn(context, player, baseURL);
   for (let attempt = 0; response.status() === 429 && attempt < 6; attempt++) {

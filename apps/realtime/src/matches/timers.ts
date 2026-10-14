@@ -37,8 +37,9 @@ export class MatchTimers {
       kind,
       { matchId, kind },
       {
-        // Une phase n'est traversée qu'une fois par match : l'id évite les doublons.
-        jobId: `${matchId}-${kind}`,
+        // Un minuteur par échéance : évite les doublons, et un chrono repoussé (temps additionnel)
+        // obtient un nouveau minuteur ; l'ancien, devenu « trop tôt », est simplement ignoré.
+        jobId: `${matchId}-${kind}-${at.getTime()}`,
         delay: Math.max(0, at.getTime() - Date.now()),
         removeOnComplete: true,
         removeOnFail: 100,

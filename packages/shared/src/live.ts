@@ -39,6 +39,8 @@ export type LiveState = {
 export type LpOperation = { kind: "delta"; amount: number } | { kind: "set"; value: number } | { kind: "halve" };
 
 export type LiveAction =
+  /** Correction directe par un judge : PV et manches des deux joueurs. */
+  | { type: "JUDGE_SET"; lp: [number, number]; games: [number, number] }
   | { type: "LP"; slot: Slot; op: LpOperation }
   | { type: "LP_UNDO"; slot: Slot }
   | { type: "GAME_LOST"; slot: Slot }
@@ -85,6 +87,35 @@ export function applyLive(
   const decided = liveWinner(state) !== null;
 
   switch (action.type) {
+    case "JUDGE_SET": {
+      const validLp = action.lp.every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_LP);
+      const validGames = action.games.every((g) => Number.isInteger(g) && g >= 0 && g <= GAMES_TO_WIN);
+      if (!validLp || !validGames || (action.games[0] === GAMES_TO_WIN && action.games[1] === GAMES_TO_WIN)) {
+        return { ok: false, error: "INVALID_LP" };
+      }
+      const decidedNow = action.games.some((g) => g >= GAMES_TO_WIN);
+      const game = decidedNow ? Math.max(state.game, action.games[0] + action.games[1]) : action.games[0] + action.games[1] + 1;
+      // Chaque PV modifié laisse une trace dans l'historique (visible des deux joueurs).
+      let nextId = state.nextId;
+      const entries: LpEntry[] = [];
+      for (const slot of [0, 1] as const) {
+        if (action.lp[slot] !== state.lp[slot]) {
+          entries.push({ id: nextId++, slot, game, before: state.lp[slot], after: action.lp[slot], at: now.toISOString() });
+        }
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          lp: [...action.lp],
+          games: [...action.games],
+          game,
+          history: [...state.history, ...entries].slice(-HISTORY_LIMIT),
+          nextId,
+        },
+      };
+    }
+
     case "LP": {
       if (decided) return { ok: false, error: "MATCH_DECIDED" };
       const before = state.lp[action.slot];

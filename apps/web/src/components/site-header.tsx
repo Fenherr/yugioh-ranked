@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Shield, Swords, User } from "lucide-react";
+import { Gavel, LogOut, Shield, Swords, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,11 +33,23 @@ export function SiteHeader() {
             Classement
           </Link>
         </nav>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <JudgeLink />
           <UserArea />
         </div>
       </div>
     </header>
+  );
+}
+
+function JudgeLink() {
+  const { data: session } = useSession();
+  const role = session?.user.role;
+  if (role !== "judge" && role !== "admin") return null;
+  return (
+    <Link href="/judge" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+      <Gavel className="text-primary" /> <span className="max-sm:hidden">Judge</span>
+    </Link>
   );
 }
 

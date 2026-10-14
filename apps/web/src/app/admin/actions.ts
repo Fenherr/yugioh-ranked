@@ -64,6 +64,17 @@ export async function banPlayerAction(userId: string, duration: string, reason: 
   return { ok: true, message: "Joueur suspendu." };
 }
 
+/** Donne ou retire le rôle de judge (les administrateurs le sont d'office). */
+export async function setJudgeRoleAction(userId: string, judge: boolean): Promise<ActionResult> {
+  await requireAdmin();
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!target) return { ok: false, message: "Joueur introuvable." };
+  if (target.role === "admin") return { ok: false, message: "Un administrateur est déjà judge." };
+  await prisma.user.update({ where: { id: userId }, data: { role: judge ? "judge" : "user" } });
+  refresh();
+  return { ok: true, message: judge ? "Rôle de judge attribué." : "Rôle de judge retiré." };
+}
+
 export async function unbanPlayerAction(userId: string): Promise<ActionResult> {
   await requireAdmin();
   await auth.api.unbanUser({ body: { userId }, headers: await headers() });

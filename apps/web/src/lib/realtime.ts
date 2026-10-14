@@ -93,6 +93,10 @@ const ERRORS: Record<ActionError, string> = {
   INVALID_LP: "Valeur de PV invalide.",
   NOTHING_TO_UNDO: "Rien à annuler.",
   MATCH_DECIDED: "Le Bo3 est déjà joué : déclarez le résultat.",
+  EXTENSION_LIMIT: "Temps additionnel maximal atteint (15 minutes).",
+  FORBIDDEN: "Action réservée au judge qui a pris l'appel.",
+  CALL_ALREADY_OPEN: "Un appel est déjà en cours pour ce match.",
+  MESSAGE_INVALID: "Message vide ou trop long.",
 };
 
 export function actionErrorMessage(error: ActionError) {

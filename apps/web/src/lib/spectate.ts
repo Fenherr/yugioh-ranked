@@ -1,0 +1,196 @@
+"use client";
+
+import type { IceServer, RtcSignal } from "@ygo/shared";
+import { useEffect, useRef, useState } from "react";
+import type { RealtimeSocket } from "./realtime";
+
+// Vidéo des joueurs vers un judge spectateur. Schéma simple et sans collision : le joueur fait
+// toujours l'offre, le judge ne fait que répondre (sa connexion naît à la réception de l'offre).
+
+type PeerPayload = { matchId: string; userId: string; present: boolean; role: "player" | "judge" };
+type SignalPayload = { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string };
+
+/** Serveurs ICE, demandés une fois connecté ; la promesse permet d'attendre s'ils ne sont pas encore là. */
+function useIceServers(socket: RealtimeSocket, connected: boolean, enabled: boolean) {
+  const [deferred] = useState(() => {
+    let resolve!: (servers: IceServer[]) => void;
+    const promise = new Promise<IceServer[]>((r) => (resolve = r));
+    return { promise, resolve };
+  });
+  useEffect(() => {
+    if (!connected || !enabled) return;
+    socket.emit("rtc:ice-servers", (response) => deferred.resolve(response.ok ? response.data : []));
+  }, [socket, connected, enabled, deferred]);
+  return deferred.promise;
+}
+
+/** Côté joueur : envoie sa caméra et son micro à chaque judge présent dans la salle. */
+export function useSpectatorUplink({
+  socket,
+  connected,
+  matchId,
+  localStream,
+  enabled,
+}: {
+  socket: RealtimeSocket;
+  connected: boolean;
+  matchId: string;
+  localStream: MediaStream | null;
+  enabled: boolean;
+}) {
+  // judgeId → numéro de session (incrémenté à chaque arrivée du judge pour repartir d'une connexion neuve)
+  const [judges, setJudges] = useState<Record<string, number>>({});
+  const iceServers = useIceServers(socket, connected, enabled);
+  const peers = useRef(new Map<string, { pc: RTCPeerConnection; session: number }>());
+  const streamRef = useRef(localStream);
+
+  useEffect(() => {
+    const onPeer = (p: PeerPayload) => {
+      if (p.matchId !== matchId || p.role !== "judge") return;
+      setJudges((current) => {
+        const next = { ...current };
+        if (p.present) next[p.userId] = (current[p.userId] ?? 0) + 1;
+        else delete next[p.userId];
+        return next;
+      });
+    };
+    const onSignal = ({ matchId: id, from, signal, channel }: SignalPayload) => {
+      if (id !== matchId || channel !== "spectate") return;
+      const peer = peers.current.get(from);
+      if (!peer) return;
+      if (signal.kind === "description" && signal.description.type === "answer") {
+        peer.pc.setRemoteDescription(signal.description).catch((e) => console.warn("Réponse du judge ignorée", e));
+      } else if (signal.kind === "candidate" && peer.pc.remoteDescription) {
+        peer.pc.addIceCandidate(signal.candidate ?? undefined).catch(() => {});
+      }
+    };
+    const onDisconnect = () => setJudges({});
+    socket.on("rtc:peer", onPeer);
+    socket.on("rtc:signal", onSignal);
+    socket.on("disconnect", onDisconnect);
+    return () => {
+      socket.off("rtc:peer", onPeer);
+      socket.off("rtc:signal", onSignal);
+      socket.off("disconnect", onDisconnect);
+    };
+  }, [socket, matchId]);
+
+  // Création / fermeture des connexions selon les judges présents.
+  useEffect(() => {
+    streamRef.current = localStream;
+    const active = enabled && localStream ? judges : {};
+    for (const [judgeId, peer] of peers.current) {
+      if (active[judgeId] !== peer.session) {
+        peer.pc.close();
+        peers.current.delete(judgeId);
+      }
+    }
+    for (const [judgeId, session] of Object.entries(active)) {
+      if (peers.current.has(judgeId)) continue;
+      void iceServers.then(async (servers) => {
+        if (judges[judgeId] !== session || peers.current.has(judgeId) || !streamRef.current) return;
+        const pc = new RTCPeerConnection({ iceServers: servers });
+        peers.current.set(judgeId, { pc, session });
+        const send = (signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal, channel: "spectate", to: judgeId });
+        for (const track of streamRef.current.getTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [streamRef.current] });
+        pc.onicecandidate = ({ candidate }) => send({ kind: "candidate", candidate: candidate?.toJSON() ?? null });
+        await pc.setLocalDescription();
+        send({ kind: "description", description: pc.localDescription!.toJSON() });
+      });
+    }
+  }, [judges, enabled, localStream, iceServers, socket, matchId]);
+
+  // Changement de caméra / micro : remplacement des pistes envoyées aux judges.
+  useEffect(() => {
+    if (!localStream) return;
+    for (const { pc } of peers.current.values()) {
+      for (const track of localStream.getTracks()) {
+        const sender = pc.getSenders().find((s) => s.track?.kind === track.kind);
+        if (sender) void sender.replaceTrack(track);
+      }
+    }
+  }, [localStream]);
+
+  useEffect(() => {
+    const current = peers.current;
+    return () => {
+      for (const { pc } of current.values()) pc.close();
+      current.clear();
+    };
+  }, []);
+
+  return { watchingJudges: Object.keys(judges) };
+}
+
+/** Côté judge : reçoit la vidéo de chaque joueur (une connexion par joueur, créée à réception de son offre). */
+export function useSpectatorFeeds({
+  socket,
+  connected,
+  matchId,
+  enabled,
+}: {
+  socket: RealtimeSocket;
+  connected: boolean;
+  matchId: string;
+  enabled: boolean;
+}) {
+  const [streams, setStreams] = useState<Record<string, MediaStream>>({});
+  const iceServers = useIceServers(socket, connected, enabled);
+  const peers = useRef(new Map<string, RTCPeerConnection>());
+  // Traitement des signaux d'un même joueur dans l'ordre d'arrivée.
+  const queues = useRef(new Map<string, Promise<void>>());
+
+  useEffect(() => {
+    if (!enabled) return;
+    const current = peers.current;
+    const drop = (playerId: string) => {
+      current.get(playerId)?.close();
+      current.delete(playerId);
+      setStreams((all) => {
+        const next = { ...all };
+        delete next[playerId];
+        return next;
+      });
+    };
+
+    const process = async (from: string, signal: RtcSignal) => {
+      if (signal.kind === "description" && signal.description.type === "offer") {
+        // Chaque offre d'un joueur ouvre une nouvelle session (il a recréé sa connexion).
+        drop(from);
+        const pc = new RTCPeerConnection({ iceServers: await iceServers });
+        current.set(from, pc);
+        const send = (s: RtcSignal) => socket.emit("rtc:signal", { matchId, signal: s, channel: "spectate", to: from });
+        pc.onicecandidate = ({ candidate }) => send({ kind: "candidate", candidate: candidate?.toJSON() ?? null });
+        pc.ontrack = ({ streams: [stream], track }) =>
+          setStreams((all) => ({ ...all, [from]: stream ?? new MediaStream([track]) }));
+        await pc.setRemoteDescription(signal.description);
+        await pc.setLocalDescription();
+        send({ kind: "description", description: pc.localDescription!.toJSON() });
+      } else if (signal.kind === "candidate") {
+        const pc = current.get(from);
+        if (pc?.remoteDescription) await pc.addIceCandidate(signal.candidate ?? undefined);
+      }
+    };
+
+    const onSignal = ({ matchId: id, from, signal, channel }: SignalPayload) => {
+      if (id !== matchId || channel !== "spectate") return;
+      const next = (queues.current.get(from) ?? Promise.resolve())
+        .then(() => process(from, signal))
+        .catch((e) => console.warn("Signal spectateur ignoré", e));
+      queues.current.set(from, next);
+    };
+    const onPeer = (p: PeerPayload) => {
+      if (p.matchId === matchId && p.role === "player" && !p.present) drop(p.userId);
+    };
+    socket.on("rtc:signal", onSignal);
+    socket.on("rtc:peer", onPeer);
+    return () => {
+      socket.off("rtc:signal", onSignal);
+      socket.off("rtc:peer", onPeer);
+      for (const pc of current.values()) pc.close();
+      current.clear();
+    };
+  }, [socket, matchId, enabled, iceServers]);
+
+  return streams;
+}

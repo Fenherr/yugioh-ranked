@@ -39,6 +39,12 @@ const matchInclude = {
   player1: { select: { id: true, username: true, displayUsername: true, image: true, rating: true } },
   player2: { select: { id: true, username: true, displayUsername: true, image: true, rating: true } },
   ratingChanges: { select: { userId: true, ratingBefore: true, ratingAfter: true } },
+  judgeCalls: {
+    where: { status: { in: ["OPEN", "TAKEN"] } },
+    orderBy: { createdAt: "desc" },
+    take: 1,
+    select: { id: true, status: true, judgeId: true, judge: { select: { username: true, displayUsername: true } } },
+  },
 } satisfies Prisma.MatchInclude;
 
 type MatchRow = Prisma.MatchGetPayload<{ include: typeof matchInclude }>;
@@ -61,12 +67,12 @@ export class MatchService {
       include: matchInclude,
     });
     await this.deps.scheduleTimer(row.id, "READY_TIMEOUT", readyDeadline);
-    return toPublic(row);
+    return toPublic(row, this.deps.timings.match);
   }
 
   async get(matchId: string): Promise<PublicMatch | null> {
     const row = await prisma.match.findUnique({ where: { id: matchId }, include: matchInclude });
-    return row ? toPublic(row) : null;
+    return row ? toPublic(row, this.deps.timings.match) : null;
   }
 
   async isPlayer(matchId: string, userId: string) {
@@ -134,31 +140,57 @@ export class MatchService {
 
   /**
    * Action d'un joueur sur ses PV / manches. Possible uniquement pendant le duel.
-   * Verrou optimiste séparé (`liveVersion`) pour ne pas entrer en conflit avec les transitions du match.
    */
   async applyLive(matchId: string, userId: string, command: LiveCommand): Promise<ActionResult> {
+    return this.updateLive(matchId, userId, ["IN_PROGRESS"], command.type, command, (row) => {
+      const slot = row.player1Id === userId ? 0 : row.player2Id === userId ? 1 : null;
+      return slot === null ? "NOT_A_PLAYER" : ({ ...command, slot } as LiveAction);
+    });
+  }
+
+  /**
+   * Correction des PV / manches ou perte de manche infligée par un judge (droits vérifiés par l'appelant).
+   * Possible pendant le duel et pendant la saisie du résultat.
+   */
+  async applyJudgeLive(matchId: string, judgeId: string, action: LiveAction): Promise<ActionResult> {
+    return this.updateLive(matchId, judgeId, ["IN_PROGRESS", "RESULT_ENTRY"], `JUDGE_${action.type}`, action, () => action);
+  }
+
+  /** Verrou optimiste séparé (`liveVersion`) pour ne pas entrer en conflit avec les transitions du match. */
+  private async updateLive(
+    matchId: string,
+    actorId: string,
+    statuses: MatchState["status"][],
+    eventType: string,
+    eventPayload: object,
+    buildAction: (row: { player1Id: string; player2Id: string }) => LiveAction | ActionError,
+  ): Promise<ActionResult> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const row = await prisma.match.findUnique({
         where: { id: matchId },
         select: { status: true, player1Id: true, player2Id: true, live: true, liveVersion: true },
       });
       if (!row) return { ok: false, error: "NOT_FOUND" };
-      const slot = row.player1Id === userId ? 0 : row.player2Id === userId ? 1 : null;
-      if (slot === null) return { ok: false, error: "NOT_A_PLAYER" };
-      if (row.status !== "IN_PROGRESS") return { ok: false, error: "WRONG_STATUS" };
+      const action = buildAction(row);
+      if (typeof action === "string") return { ok: false, error: action };
+      if (!statuses.includes(row.status)) return { ok: false, error: "WRONG_STATUS" };
 
-      const action = { ...command, slot } as LiveAction;
       const result = applyLive(readLive(row.live), action, new Date());
       if (!result.ok) return result;
 
       const committed = await prisma.$transaction(async (tx) => {
         const { count } = await tx.match.updateMany({
-          where: { id: matchId, liveVersion: row.liveVersion, status: "IN_PROGRESS" },
+          where: { id: matchId, liveVersion: row.liveVersion, status: row.status },
           data: { live: result.state as unknown as Prisma.InputJsonValue, liveVersion: { increment: 1 } },
         });
         if (count === 0) return false;
         await tx.matchEvent.create({
-          data: { matchId, userId, type: command.type, payload: { command, lp: result.state.lp, games: result.state.games } },
+          data: {
+            matchId,
+            userId: actorId,
+            type: eventType,
+            payload: { command: eventPayload, lp: result.state.lp, games: result.state.games } as Prisma.InputJsonValue,
+          },
         });
         return true;
       });
@@ -292,7 +324,8 @@ function toState(row: MatchRow): MatchState {
   };
 }
 
-function toPublic(row: MatchRow): PublicMatch {
+function toPublic(row: MatchRow, matchDurationMs: number): PublicMatch {
+  const call = row.judgeCalls[0];
   const player = (p: MatchRow["player1"], ready: boolean) => ({
     id: p.id,
     username: p.displayUsername ?? p.username ?? "?",
@@ -327,6 +360,16 @@ function toPublic(row: MatchRow): PublicMatch {
       after: Math.round(c.ratingAfter),
     })),
     live: readLive(row.live),
+    judgeCall: call
+      ? {
+          id: call.id,
+          status: call.status as "OPEN" | "TAKEN",
+          judgeId: call.judgeId,
+          judgeName: call.judge ? (call.judge.displayUsername ?? call.judge.username) : null,
+        }
+      : null,
+    extensionMs:
+      row.startedAt && row.endsAt ? Math.max(0, row.endsAt.getTime() - row.startedAt.getTime() - matchDurationMs) : 0,
     serverNow: new Date().toISOString(),
   };
 }

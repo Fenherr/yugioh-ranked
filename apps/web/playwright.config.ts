@@ -33,10 +33,10 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: PROD_URL
-    ? [{ name: "prod", testMatch: /(duel|profile|admin)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
+    ? [{ name: "prod", testMatch: /(duel|profile|admin|judge)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
     : [
     // Durées réelles, sur le serveur de dev.
-    { name: "duel", testMatch: /(duel|profile|admin)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
+    { name: "duel", testMatch: /(duel|profile|admin|judge)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],

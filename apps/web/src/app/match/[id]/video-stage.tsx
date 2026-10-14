@@ -7,7 +7,7 @@ import { type LocalMedia, MEDIA_ERROR_MESSAGES, useAudioLevel } from "@/lib/medi
 import type { PeerStatus, RemoteMediaState } from "@/lib/peer";
 import { cn } from "@/lib/utils";
 
-function StreamVideo({
+export function StreamVideo({
   stream,
   muted,
   volume = 1,

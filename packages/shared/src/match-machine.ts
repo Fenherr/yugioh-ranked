@@ -1,7 +1,7 @@
 // Machine à états d'un match : fonction pure, sans I/O.
 // Le serveur temps réel applique le résultat en base (avec verrou optimiste) et programme les minuteurs.
 
-import type { Timings } from "./constants.ts";
+import { JUDGE_EXTENSION_MAX_MS, type Timings } from "./constants.ts";
 
 export type MatchStatus =
   | "READY_CHECK"
@@ -51,6 +51,10 @@ export type MatchAction =
   | { type: "ADMIN_RESOLVE"; resolution: MatchOutcome | "CANCEL" }
   /** Annulation par un administrateur d'un match non terminé (match bloqué, joueur suspendu…). */
   | { type: "ADMIN_CANCEL" }
+  /** Temps additionnel accordé par un judge (le chrono est repoussé). */
+  | { type: "JUDGE_EXTEND"; ms: number }
+  /** Décision d'un judge sur l'issue du match (infraction grave…) : le match se termine et les cotes sont mises à jour. */
+  | { type: "JUDGE_DECISION"; outcome: MatchOutcome }
   // Minuteurs (déclenchés par le serveur)
   | { type: "READY_TIMEOUT" }
   | { type: "TIME_UP" }
@@ -60,6 +64,7 @@ export type MatchAction =
 export type TimerKind = "READY_TIMEOUT" | "TIME_UP" | "RESULT_TIMEOUT" | "CONFIRMATION_TIMEOUT";
 
 export type TransitionError =
+  | "EXTENSION_LIMIT"
   | "NOT_A_PLAYER"
   | "WRONG_STATUS"
   | "ALREADY_READY"
@@ -214,5 +219,19 @@ export function transition(state: MatchState, action: MatchAction, now: Date, ti
     case "ADMIN_CANCEL":
       if (isFinal(state.status)) return fail("WRONG_STATUS");
       return cancel("ADMIN", now);
+
+    case "JUDGE_EXTEND": {
+      if (state.status !== "IN_PROGRESS" || !state.endsAt || !state.startedAt) return fail("WRONG_STATUS");
+      if (!Number.isInteger(action.ms) || action.ms <= 0) return fail("INVALID_DECLARATION");
+      const extended = state.endsAt.getTime() - state.startedAt.getTime() - timings.match;
+      if (extended + action.ms > JUDGE_EXTENSION_MAX_MS) return fail("EXTENSION_LIMIT");
+      const endsAt = new Date(state.endsAt.getTime() + action.ms);
+      return { ok: true, patch: { endsAt }, timer: { kind: "TIME_UP", at: endsAt } };
+    }
+
+    case "JUDGE_DECISION":
+      if (!["IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"].includes(state.status)) return fail("WRONG_STATUS");
+      if (!["P1_WIN", "P2_WIN", "DOUBLE_LOSS"].includes(action.outcome)) return fail("INVALID_DECLARATION");
+      return complete(action.outcome, now);
   }
 }

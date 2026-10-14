@@ -62,15 +62,17 @@ export function usePeerConnection({
 
   // Présence de l'adversaire : son arrivée (ou retour) déclenche une connexion neuve.
   useEffect(() => {
-    const onPeer = (payload: { matchId: string; userId: string; present: boolean }) => {
-      if (payload.matchId !== matchId) return;
+    const onPeer = (payload: { matchId: string; userId: string; present: boolean; role: "player" | "judge" }) => {
+      // Un judge spectateur n'a pas de connexion « duel » : son arrivée ne doit pas la recréer.
+      if (payload.matchId !== matchId || payload.role === "judge") return;
       const wasPresent = presenceRef.current[payload.userId] === true;
       presenceRef.current = { ...presenceRef.current, [payload.userId]: payload.present };
       setPresence(presenceRef.current);
       // Une annonce en double (arrivées simultanées) ne doit pas recréer une connexion en cours de négociation.
       if (payload.present && !wasPresent) setGeneration((g) => g + 1);
     };
-    const onSignal = (payload: { matchId: string; from: string; signal: RtcSignal }) => {
+    const onSignal = (payload: { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate" }) => {
+      if (payload.channel === "spectate") return; // vidéo vers / depuis un judge : gérée par lib/spectate
       if (payload.matchId === matchId && payload.from === opponentId) handleSignalRef.current(payload.signal);
     };
     // Hors ligne, on ne sait plus si l'adversaire est là : le serveur le redira au retour dans la salle.

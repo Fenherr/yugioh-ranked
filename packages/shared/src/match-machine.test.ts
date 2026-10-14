@@ -241,3 +241,33 @@ describe("administration", () => {
     expect(result).toMatchObject({ ok: true, patch: { status: "COMPLETED", outcome: "DOUBLE_LOSS" }, rated: "DOUBLE_LOSS" });
   });
 });
+
+describe("judge", () => {
+  it("accorde du temps additionnel : le chrono est repoussé", () => {
+    const state = inProgress();
+    const result = transition(state, { type: "JUDGE_EXTEND", ms: 3 * MIN }, at(10 * MIN), TIMINGS);
+    expect(result).toMatchObject({ ok: true, patch: { endsAt: new Date(state.endsAt!.getTime() + 3 * MIN) } });
+    expect(result.ok && result.timer).toEqual({ kind: "TIME_UP", at: new Date(state.endsAt!.getTime() + 3 * MIN) });
+    // L'ancien minuteur, devenu trop tôt, est ignoré.
+    const extended = { ...state, ...(result.ok ? result.patch : {}) };
+    expect(transition(extended, { type: "TIME_UP" }, state.endsAt!, TIMINGS)).toEqual({ ok: false, error: "TOO_EARLY" });
+  });
+
+  it("plafonne le temps additionnel cumulé à 15 minutes", () => {
+    const { state } = run(inProgress(), [
+      [{ type: "JUDGE_EXTEND", ms: 5 * MIN }, at(MIN)],
+      [{ type: "JUDGE_EXTEND", ms: 5 * MIN }, at(2 * MIN)],
+      [{ type: "JUDGE_EXTEND", ms: 5 * MIN }, at(3 * MIN)],
+    ]);
+    expect(transition(state, { type: "JUDGE_EXTEND", ms: MIN }, at(4 * MIN), TIMINGS)).toEqual({ ok: false, error: "EXTENSION_LIMIT" });
+    expect(transition(base(), { type: "JUDGE_EXTEND", ms: MIN }, at(MIN), TIMINGS)).toEqual({ ok: false, error: "WRONG_STATUS" });
+  });
+
+  it("attribue le match : fin immédiate et cotes mises à jour", () => {
+    const result = transition(inProgress(), { type: "JUDGE_DECISION", outcome: "P2_WIN" }, at(MIN), TIMINGS);
+    expect(result).toMatchObject({ ok: true, patch: { status: "COMPLETED", outcome: "P2_WIN" }, rated: "P2_WIN" });
+    const awaiting = run(inProgress(), [[{ type: "DECLARE", userId: P1, claim: "WIN", score: "2-0", diceWinnerId: P1 }, at(MIN)]]).state;
+    expect(transition(awaiting, { type: "JUDGE_DECISION", outcome: "DOUBLE_LOSS" }, at(2 * MIN), TIMINGS)).toMatchObject({ ok: true, rated: "DOUBLE_LOSS" });
+    expect(transition(base(), { type: "JUDGE_DECISION", outcome: "P1_WIN" }, at(MIN), TIMINGS)).toEqual({ ok: false, error: "WRONG_STATUS" });
+  });
+});

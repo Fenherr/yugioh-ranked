@@ -134,6 +134,33 @@ async function MatchDetail({ params }: { params: Props["params"] }) {
         </Card>
       </div>
 
+      {match.chatMessages.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Chat du match</CardTitle>
+            <CardDescription>Échanges entre les joueurs et le judge, avec les messages système.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol className="flex flex-col gap-1 text-sm">
+              {match.chatMessages.map((message) => (
+                <li key={message.id} className="flex gap-3">
+                  <time className="w-16 shrink-0 font-mono text-xs text-muted-foreground tabular-nums" dateTime={message.createdAt.toISOString()}>
+                    {relativeTime(message.createdAt, match.startedAt)}
+                  </time>
+                  {message.author ? (
+                    <span>
+                      <span className="font-medium">{message.author.displayUsername ?? message.author.username}</span> : {message.body}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground italic">{message.body}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Journal du match</CardTitle>
@@ -227,6 +254,20 @@ function describe(type: string, payload: unknown, match: AdminMatch): string {
       return `Décision : ${OUTCOME_LABELS[data.resolution ?? "CANCEL"]?.(match) ?? data.resolution}`;
     case "ADMIN_CANCEL":
       return "Match annulé par l'administration";
+    case "JUDGE_CALL":
+      return "appelle un judge";
+    case "JUDGE_TAKE":
+      return "prend l'appel (judge)";
+    case "JUDGE_CLOSE":
+      return "clôture l'appel (judge)";
+    case "JUDGE_EXTEND":
+      return "accorde du temps additionnel (judge)";
+    case "JUDGE_JUDGE_SET":
+      return `corrige PV et manches (judge) → PV : ${data.lp?.join(" / ") ?? "?"}`;
+    case "JUDGE_GAME_LOST":
+      return `inflige une perte de manche (judge) → PV : ${data.lp?.join(" / ") ?? "?"}`;
+    case "JUDGE_DECISION":
+      return "décision du judge sur le match";
     default:
       return type;
   }

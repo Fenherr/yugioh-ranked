@@ -5,8 +5,10 @@ import type {
   LiveCommand,
   LpOperation,
   MatchAction,
+  MatchOutcome,
   ServerToClientEvents,
 } from "@ygo/shared";
+import { isFinal, JUDGE_EXTENSIONS_MIN } from "@ygo/shared";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { timingSafeEqual } from "node:crypto";
@@ -15,15 +17,18 @@ import type { Authenticator, AuthUser } from "./auth.ts";
 import type { RealtimeConfig } from "./config.ts";
 import { MatchService } from "./matches/service.ts";
 import { MatchTimers } from "./matches/timers.ts";
+import { JudgeService } from "./judges/service.ts";
 import { MatchmakingQueue } from "./matchmaking/queue.ts";
 import { iceServersFor } from "./turn.ts";
 
-type SocketData = { user: AuthUser };
+/** `roles` : rôle de ce socket dans chaque salle de match rejointe (joueur ou judge spectateur). */
+type SocketData = { user: AuthUser; roles: Record<string, "player" | "judge"> };
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 const userRoom = (userId: string) => `user:${userId}`;
 const matchRoom = (matchId: string) => `match:${matchId}`;
+const JUDGES_ROOM = "judges";
 
 export async function createRealtimeServer(config: RealtimeConfig, authenticate: Authenticator) {
   const fastify = Fastify({ logger: false });
@@ -40,9 +45,20 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
   const matches: MatchService = new MatchService({
     timings: config.timings,
     scheduleTimer: (matchId, kind, at) => timers.schedule(matchId, kind, at),
-    broadcast: (match) => io.to(matchRoom(match.id)).emit("match:state", match),
+    broadcast: (match) => {
+      io.to(matchRoom(match.id)).emit("match:state", match);
+      if (isFinal(match.status)) void judges.closeForMatch(match.id).catch((error) => console.error(error));
+    },
     notifyActiveMatch: (userId, matchId) =>
       io.to(userRoom(userId)).emit("session:active-match", matchId ? { matchId } : null),
+  });
+  const judges: JudgeService = new JudgeService({
+    sendChat: (message) => io.to(matchRoom(message.matchId)).emit("chat:message", message),
+    refreshMatch: async (matchId) => {
+      const match = await matches.get(matchId);
+      if (match) io.to(matchRoom(matchId)).emit("match:state", match);
+    },
+    publishCalls: (calls) => io.to(JUDGES_ROOM).emit("judge:calls", calls),
   });
   const timers = new MatchTimers(timerConnection, config.redisPrefix, async ({ matchId, kind }) => {
     const result = await matches.apply(matchId, { type: kind });
@@ -56,6 +72,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       const user = await authenticate(socket.handshake.headers.cookie ?? "");
       if (!user) return next(new Error("UNAUTHORIZED"));
       socket.data.user = user;
+      socket.data.roles = {};
       next();
     } catch (error) {
       next(error as Error);
@@ -100,13 +117,19 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     socket.on("match:join", (payload, ack) =>
       handle(ack, async () => {
         const matchId = String(payload?.matchId ?? "");
-        if (!(await matches.isPlayer(matchId, userId))) return { ok: false, error: "NOT_FOUND" };
+        // Les joueurs du match, ou un judge / admin en spectateur.
+        const role = await judges.accessTo(userId, matchId);
+        if (!role) return { ok: false, error: "NOT_FOUND" };
         const room = matchRoom(matchId);
+        socket.data.roles[matchId] = role;
         await socket.join(room);
-        // Présence : on prévient l'adversaire, et on indique au nouvel arrivant qui est déjà là.
-        socket.to(room).emit("rtc:peer", { matchId, userId, present: true });
-        const others = new Set((await io.in(room).fetchSockets()).map((s) => s.data.user.id).filter((id) => id !== userId));
-        for (const other of others) socket.emit("rtc:peer", { matchId, userId: other, present: true });
+        // Présence : on prévient les autres, et on indique au nouvel arrivant qui est déjà là.
+        socket.to(room).emit("rtc:peer", { matchId, userId, present: true, role });
+        const others = new Map<string, "player" | "judge">();
+        for (const s of await io.in(room).fetchSockets()) {
+          if (s.data.user.id !== userId) others.set(s.data.user.id, s.data.roles[matchId] ?? "player");
+        }
+        for (const [other, otherRole] of others) socket.emit("rtc:peer", { matchId, userId: other, present: true, role: otherRole });
         return { ok: true, data: (await matches.get(matchId))! };
       }),
     );
@@ -123,11 +146,92 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     socket.on("rtc:ice-servers", (ack) => handle(ack, async () => ({ ok: true, data: iceServersFor(userId, config.turn) })));
 
     // Relais de signalisation WebRTC : uniquement vers la salle d'un match que ce socket a rejoint.
-    socket.on("rtc:signal", (payload) => {
+    // Canal « duel » entre joueurs, « spectate » entre un joueur et un judge (signal adressé à `to`).
+    socket.on("rtc:signal", async (payload) => {
       const matchId = String(payload?.matchId ?? "");
-      if (!socket.rooms.has(matchRoom(matchId)) || !payload?.signal) return;
-      socket.to(matchRoom(matchId)).emit("rtc:signal", { matchId, from: userId, signal: payload.signal });
+      const room = matchRoom(matchId);
+      if (!socket.rooms.has(room) || !payload?.signal) return;
+      const relay = {
+        matchId,
+        from: userId,
+        signal: payload.signal,
+        channel: payload.channel === "spectate" ? ("spectate" as const) : ("duel" as const),
+        ...(typeof payload.to === "string" && { to: payload.to }),
+      };
+      if (!relay.to) return void socket.to(room).emit("rtc:signal", relay);
+      for (const s of await io.in(room).fetchSockets()) if (s.data.user.id === relay.to) s.emit("rtc:signal", relay);
     });
+
+    // ─── Chat et appels aux judges ─────────────────────────────────────
+    socket.on("chat:history", (payload, ack) => handle(ack, () => judges.history(String(payload?.matchId ?? ""), userId)));
+    socket.on("chat:send", (payload, ack) => handle(ack, () => judges.send(String(payload?.matchId ?? ""), userId, payload?.body)));
+    socket.on("judge:call", (payload, ack) => handle(ack, () => judges.call(String(payload?.matchId ?? ""), userId)));
+
+    socket.on("judge:subscribe", (ack) =>
+      handle(ack, async () => {
+        if (!(await judges.isJudge(userId))) return { ok: false, error: "FORBIDDEN" };
+        await socket.join(JUDGES_ROOM);
+        return { ok: true, data: await judges.openCalls() };
+      }),
+    );
+    socket.on("judge:take", (payload, ack) => handle(ack, () => judges.take(String(payload?.callId ?? ""), userId)));
+    socket.on("judge:close", (payload, ack) => handle(ack, () => judges.close(String(payload?.callId ?? ""), userId)));
+
+    /** Action d'un judge sur un match : il doit avoir pris l'appel en cours (ou être admin). */
+    const judgeAction =
+      <P extends { matchId: string }>(run: (matchId: string, payload: P) => Promise<HandlerResult<undefined>>) =>
+      (payload: P, ack: Ack) =>
+        handle(ack, async () => {
+          const matchId = String(payload?.matchId ?? "");
+          if (!(await judges.canAct(userId, matchId))) return { ok: false, error: "FORBIDDEN" };
+          return run(matchId, payload);
+        });
+    const done = async (matchId: string, result: { ok: boolean; error?: string }, announce: string) => {
+      if (!result.ok) return result as HandlerResult<undefined>;
+      await judges.system(matchId, announce);
+      return { ok: true as const, data: undefined };
+    };
+    const playerNames = async (matchId: string) => (await matches.get(matchId))!.players.map((p) => p.username);
+
+    socket.on(
+      "judge:extend",
+      judgeAction(async (matchId, { minutes }: { matchId: string; minutes: number }) => {
+        if (!(JUDGE_EXTENSIONS_MIN as readonly number[]).includes(minutes)) return { ok: false, error: "INVALID_DECLARATION" };
+        const result = await matches.apply(matchId, { type: "JUDGE_EXTEND", ms: minutes * 60_000 }, userId);
+        return done(matchId, result, `Le judge accorde ${minutes} minute${minutes > 1 ? "s" : ""} supplémentaire${minutes > 1 ? "s" : ""}.`);
+      }),
+    );
+    socket.on(
+      "judge:set-live",
+      judgeAction(async (matchId, { lp, games }: { matchId: string; lp: [number, number]; games: [number, number] }) => {
+        const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number");
+        if (!pair(lp) || !pair(games)) return { ok: false, error: "INVALID_LP" };
+        const result = await matches.applyJudgeLive(matchId, userId, { type: "JUDGE_SET", lp: [lp[0], lp[1]], games: [games[0], games[1]] });
+        const [a, b] = await playerNames(matchId);
+        return done(matchId, result, `Le judge corrige : ${a} ${lp[0]} PV, ${b} ${lp[1]} PV — manches ${games[0]}-${games[1]}.`);
+      }),
+    );
+    socket.on(
+      "judge:game-loss",
+      judgeAction(async (matchId, { slot }: { matchId: string; slot: 0 | 1 }) => {
+        if (slot !== 0 && slot !== 1) return { ok: false, error: "INVALID_LP" };
+        const result = await matches.applyJudgeLive(matchId, userId, { type: "GAME_LOST", slot });
+        const names = await playerNames(matchId);
+        return done(matchId, result, `Le judge inflige une perte de manche à ${names[slot]}.`);
+      }),
+    );
+    socket.on(
+      "judge:decide",
+      judgeAction(async (matchId, { outcome }: { matchId: string; outcome: MatchOutcome }) => {
+        if (!["P1_WIN", "P2_WIN", "DOUBLE_LOSS"].includes(outcome)) return { ok: false, error: "INVALID_DECLARATION" };
+        const [a, b] = await playerNames(matchId);
+        const label = outcome === "P1_WIN" ? `victoire de ${a}` : outcome === "P2_WIN" ? `victoire de ${b}` : "défaite des deux joueurs";
+        // Annoncé avant la décision : une fois le match clos, l'appel est fermé automatiquement.
+        await judges.system(matchId, `Décision du judge : ${label}.`);
+        const result = await matches.apply(matchId, { type: "JUDGE_DECISION", outcome }, userId);
+        return result.ok ? { ok: true, data: undefined } : result;
+      }),
+    );
 
     const playerAction = (build: (payload: { matchId: string }) => MatchAction) => (payload: { matchId: string }, ack: Ack) =>
       handle(ack, async () => {
@@ -162,8 +266,9 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       if (remaining.length === 0) await queue.leave(userId);
 
       for (const room of matchRooms) {
+        const matchId = room.slice("match:".length);
         const stillThere = (await io.in(room).fetchSockets()).some((s) => s.data.user.id === userId);
-        if (!stillThere) io.to(room).emit("rtc:peer", { matchId: room.slice("match:".length), userId, present: false });
+        if (!stillThere) io.to(room).emit("rtc:peer", { matchId, userId, present: false, role: socket.data.roles[matchId] ?? "player" });
       }
     });
   });
@@ -241,6 +346,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     io,
     queue,
     matches,
+    judges,
     timers,
     async listen() {
       await fastify.listen({ port: config.port, host: "0.0.0.0" });

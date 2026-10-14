@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { isSuspended, searchPlayers } from "@/lib/admin";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton, BanForm } from "../action-button";
-import { banPlayerAction, unbanPlayerAction } from "../actions";
+import { banPlayerAction, setJudgeRoleAction, unbanPlayerAction } from "../actions";
 
 export const metadata: Metadata = { title: "Joueurs" };
 
@@ -79,6 +79,7 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                           <span className="text-muted-foreground">(sans pseudo)</span>
                         )}
                         {player.role === "admin" && <span className="ml-2 text-xs text-primary">admin</span>}
+                        {player.role === "judge" && <span className="ml-2 text-xs text-primary">judge</span>}
                       </td>
                       <td className="py-2 pr-3 text-muted-foreground max-md:hidden">{player.email}</td>
                       <td className="py-2 pr-3 text-right font-mono tabular-nums">
@@ -98,7 +99,14 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                           <span className="text-muted-foreground">Actif</span>
                         )}
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="flex flex-wrap justify-end gap-2 py-2">
+                        {player.role !== "admin" && player.username && (
+                          <ActionButton
+                            action={setJudgeRoleAction.bind(null, player.id, player.role !== "judge")}
+                            label={player.role === "judge" ? "Retirer judge" : "Nommer judge"}
+                            variant="secondary"
+                          />
+                        )}
                         {player.id === admin.id || player.role === "admin" ? null : suspended ? (
                           <ActionButton
                             action={unbanPlayerAction.bind(null, player.id)}
