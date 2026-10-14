@@ -1,0 +1,6 @@
+# Fichiers exécutés sous Linux (serveur, conteneurs) : fins de ligne Unix même depuis Windows.
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/** text eol=lf
+docker-compose*.yml text eol=lf
+.env*.example text eol=lf

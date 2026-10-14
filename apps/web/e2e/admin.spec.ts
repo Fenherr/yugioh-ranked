@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { TEST_PLAYERS } from "./fixtures";
 import { adminPage, declareVictory, matchDuelists, ratingOf, readyBoth, resetTestPlayers } from "./helpers";
 
-test.afterAll(resetTestPlayers); // lève les suspensions éventuelles
+test.afterAll(() => resetTestPlayers()); // lève les suspensions éventuelles
 
 test("litige : l'admin examine le journal et attribue la victoire", async ({ browser, baseURL }) => {
   const duel = await matchDuelists(browser, baseURL!);

@@ -220,4 +220,4 @@ Toutes les questions ont été tranchées et intégrées au §1. Pas de domaine 
 | 4. Résultats et tests E2E à deux navigateurs | ✅ |
 | 5. Classement, profils, historique | ✅ |
 | 6. Administration (litiges, bans), finitions | ✅ |
-| 7. Déploiement | ⏳ |
+| 7. Déploiement | ✅ préparé et testé localement (en attente d'un serveur et d'un domaine) |

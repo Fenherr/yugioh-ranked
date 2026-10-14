@@ -10,6 +10,12 @@ config({ path: "../../.env", quiet: true });
 export const E2E_TIMINGS = { readyCheck: 8_000, match: 15_000, resultEntry: 8_000, confirmation: 8_000 };
 
 const E2E_WEB = "http://localhost:3100";
+
+/**
+ * Test de la pile de production (images Docker + Caddy) : E2E_PROD_URL=https://localhost.
+ * Dans ce mode, aucun serveur de dev n'est démarré et seul le projet « prod » s'exécute.
+ */
+const PROD_URL = process.env.E2E_PROD_URL;
 const E2E_REALTIME = "http://localhost:4100";
 
 export default defineConfig({
@@ -26,13 +32,15 @@ export default defineConfig({
     launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
     trace: "retain-on-failure",
   },
-  projects: [
+  projects: PROD_URL
+    ? [{ name: "prod", testMatch: /(duel|profile|admin)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
+    : [
     // Durées réelles, sur le serveur de dev.
     { name: "duel", testMatch: /(duel|profile|admin)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],
-  webServer: [
+  webServer: PROD_URL ? [] : [
     {
       command: "npm --prefix ../.. run dev",
       url: "http://localhost:3000",

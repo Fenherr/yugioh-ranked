@@ -3,7 +3,7 @@ import { webSessionAuthenticator } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 
 const config = loadConfig();
-const server = await createRealtimeServer(config, webSessionAuthenticator(config.webUrl));
+const server = await createRealtimeServer(config, webSessionAuthenticator(config.authUrl));
 const port = await server.listen();
 console.info(`⚔️  Serveur temps réel prêt sur http://localhost:${port}`);
 if (process.env.MATCH_TIMINGS) console.info("⏱️  Durées de test :", config.timings);

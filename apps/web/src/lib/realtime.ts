@@ -7,11 +7,18 @@ import { io, type Socket } from "socket.io-client";
 export type RealtimeSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 let socket: RealtimeSocket | null = null;
+let serverPlaceholder: RealtimeSocket | null = null;
 
 /** Connexion unique au serveur temps réel, partagée par toute l'application. */
 export function getSocket(): RealtimeSocket {
+  // Rendu côté serveur : instance inerte (jamais connectée) ; la vraie connexion naît dans le navigateur.
+  if (typeof window === "undefined") {
+    serverPlaceholder ??= io("http://localhost", { autoConnect: false });
+    return serverPlaceholder;
+  }
   if (!socket) {
-    socket = io(process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000", {
+    // En production, le temps réel est servi sur la même origine que le site (proxy Caddy sur /socket.io).
+    socket = io(process.env.NEXT_PUBLIC_REALTIME_URL || window.location.origin, {
       withCredentials: true, // envoie le cookie de session Better Auth
       transports: ["websocket"],
     });

@@ -1,6 +1,6 @@
 # Duel Arena
 
-Duels classés Yu-Gi-Oh! en remote IRL : matchmaking par rang, webcam, micro, PV et chrono. Voir [PLAN.md](PLAN.md) pour l'architecture complète.
+Duels classés Yu-Gi-Oh! en remote IRL : matchmaking par rang, webcam, micro, PV et chrono. Voir [PLAN.md](PLAN.md) pour l'architecture complète et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour la mise en ligne.
 
 ## Prérequis
 
@@ -70,6 +70,8 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.
+
+**Contre la pile de production** (images Docker + Caddy, ex. sur `https://localhost`) : définir `E2E_PROD_URL`, ainsi que `DATABASE_URL` pointant vers sa base (les tests y préparent leurs comptes) et `NODE_TLS_REJECT_UNAUTHORIZED=0` pour le certificat local. Les connexions y sont limitées par IP (3 / 10 s) : les tests attendent le délai indiqué par le serveur.
 
 ## WebRTC en production (TURN)
 

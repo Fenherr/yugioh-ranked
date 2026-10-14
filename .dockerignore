@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/.next-e2e
+**/test-results
+**/playwright-report
+**/generated
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+!.env.production.example
+backups

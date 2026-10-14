@@ -1,0 +1,27 @@
+# Proxy HTTPS (certificat Let's Encrypt automatique ; certificat local pour « localhost »).
+{
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# Temps réel (WebSocket Socket.IO) sur la même origine que le site.
+	handle /socket.io/* {
+		reverse_proxy realtime:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		# La caméra et le micro ne sont autorisés que pour le site lui-même.
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+		-Server
+	}
+}

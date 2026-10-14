@@ -3,8 +3,10 @@ import type { TurnConfig } from "./turn.ts";
 
 export type RealtimeConfig = {
   port: number;
-  /** Origine du site Next.js (CORS + vérification des sessions). */
+  /** Origine publique du site Next.js (CORS). */
   webUrl: string;
+  /** Adresse à laquelle le serveur temps réel joint le site pour vérifier les sessions (réseau interne en production). */
+  authUrl: string;
   redisUrl: string;
   /** Préfixe des clés Redis : permet d'isoler les tests. */
   redisPrefix: string;
@@ -40,6 +42,7 @@ export function loadConfig(): RealtimeConfig {
   return {
     port: Number(process.env.REALTIME_PORT ?? 4000),
     webUrl: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    authUrl: process.env.WEB_INTERNAL_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000",
     redisUrl: process.env.REDIS_URL ?? "redis://localhost:6379",
     redisPrefix: process.env.REDIS_PREFIX || "ygo",
     timings: timingsFromEnv(),

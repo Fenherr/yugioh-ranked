@@ -16,8 +16,23 @@ async function withDb<T>(fn: (db: Client) => Promise<T>) {
   }
 }
 
+/** Crée un compte via l'API d'inscription s'il n'existe pas encore (email confirmé directement en base). */
+async function ensureAccount(baseURL: string, account: TestPlayer | typeof TEST_ADMIN) {
+  const exists = await withDb(async (db) => (await db.query(`SELECT 1 FROM "user" WHERE email = $1`, [account.email])).rowCount);
+  if (!exists) {
+    const response = await fetch(`${baseURL}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: baseURL },
+      body: JSON.stringify({ ...account, name: account.username, displayUsername: account.username }),
+    });
+    expect(response.ok, `création du compte ${account.username}`).toBeTruthy();
+  }
+  await withDb((db) => db.query(`UPDATE "user" SET "emailVerified" = true WHERE email = $1`, [account.email]));
+}
+
 /** Annule tout match en cours des comptes de test et remet leurs cotes à 1500 (appariement immédiat). */
-export async function resetTestPlayers() {
+export async function resetTestPlayers(baseURL?: string) {
+  if (baseURL) for (const player of TEST_PLAYERS) await ensureAccount(baseURL, player);
   await withDb(async (db) => {
     const emails = TEST_PLAYERS.map((p) => p.email);
     const { rows } = await db.query<{ id: string }>(`SELECT id FROM "user" WHERE email = ANY($1)`, [emails]);
@@ -47,30 +62,31 @@ export async function ratingOf(player: TestPlayer) {
 
 /** Crée (si besoin) le compte admin de test et lui donne le rôle admin. */
 export async function ensureTestAdmin(baseURL: string) {
-  const exists = await withDb(async (db) => (await db.query(`SELECT 1 FROM "user" WHERE email = $1`, [TEST_ADMIN.email])).rowCount);
-  if (!exists) {
-    const response = await fetch(`${baseURL}/api/auth/sign-up/email`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: baseURL },
-      body: JSON.stringify({ ...TEST_ADMIN, name: TEST_ADMIN.username }),
-    });
-    expect(response.ok, "création du compte admin de test").toBeTruthy();
-  }
-  await withDb((db) => db.query(`UPDATE "user" SET role = 'admin', "emailVerified" = true WHERE email = $1`, [TEST_ADMIN.email]));
+  await ensureAccount(baseURL, TEST_ADMIN);
+  await withDb((db) => db.query(`UPDATE "user" SET role = 'admin' WHERE email = $1`, [TEST_ADMIN.email]));
 }
 
 /** Navigateur isolé, connecté avec le compte admin de test. */
 export async function adminPage(browser: Browser, baseURL: string) {
   await ensureTestAdmin(baseURL);
-  const context = await browser.newContext({ baseURL });
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   return { page: await signedInPage(context, TEST_ADMIN, baseURL), close: () => context.close() };
 }
 
-async function signedInPage(context: BrowserContext, player: TestPlayer | typeof TEST_ADMIN, baseURL: string) {
-  const response = await context.request.post("/api/auth/sign-in/email", {
+const signIn = (context: BrowserContext, player: { email: string; password: string }, baseURL: string) =>
+  context.request.post("/api/auth/sign-in/email", {
     data: { email: player.email, password: player.password },
     headers: { origin: baseURL },
   });
+
+async function signedInPage(context: BrowserContext, player: TestPlayer | typeof TEST_ADMIN, baseURL: string) {
+  // En production, Better Auth limite les connexions par IP (3 / 10 s) : on attend le délai indiqué puis on réessaie.
+  let response = await signIn(context, player, baseURL);
+  for (let attempt = 0; response.status() === 429 && attempt < 6; attempt++) {
+    const retryAfter = Number(response.headers()["x-retry-after"] ?? response.headers()["retry-after"] ?? 10);
+    await new Promise((resolve) => setTimeout(resolve, (retryAfter + 1) * 1000));
+    response = await signIn(context, player, baseURL);
+  }
   expect(response.ok(), `connexion de ${player.username}`).toBeTruthy();
   const page = await context.newPage();
   page.on("dialog", (dialog) => dialog.accept()); // confirmations (manche perdue, abandon…)
@@ -84,8 +100,12 @@ export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
 
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
 export async function matchDuelists(browser: Browser, baseURL: string): Promise<Duelists> {
-  await resetTestPlayers();
-  const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+  await resetTestPlayers(baseURL);
+  // ignoreHTTPSErrors : certificat local de Caddy lors du test de la pile de production sur « localhost ».
+  const contexts = await Promise.all([
+    browser.newContext({ baseURL, ignoreHTTPSErrors: true }),
+    browser.newContext({ baseURL, ignoreHTTPSErrors: true }),
+  ]);
   const p1 = await signedInPage(contexts[0], TEST_PLAYERS[0], baseURL);
   const p2 = await signedInPage(contexts[1], TEST_PLAYERS[1], baseURL);
 

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AuthCard, OrSeparator } from "@/components/auth/auth-card";
-import { SocialButtons } from "@/components/auth/social-buttons";
-import { enabledSocialProviders } from "@/lib/social";
+import { Suspense } from "react";
+import { AuthCard } from "@/components/auth/auth-card";
+import { SocialSection } from "@/components/auth/social-section";
 import { RegisterForm } from "./register-form";
 
 export const metadata: Metadata = { title: "Inscription" };
 
 export default function RegisterPage() {
-  const hasSocial = enabledSocialProviders.discord || enabledSocialProviders.google;
   return (
     <AuthCard
       title="Créer un compte"
@@ -22,8 +21,9 @@ export default function RegisterPage() {
         </span>
       }
     >
-      <SocialButtons providers={enabledSocialProviders} />
-      {hasSocial && <OrSeparator />}
+      <Suspense>
+        <SocialSection />
+      </Suspense>
       <RegisterForm />
     </AuthCard>
   );

@@ -222,10 +222,9 @@ export class MatchService {
 
 async function applyRatings(tx: Prisma.TransactionClient, row: MatchRow, outcome: MatchOutcome, now: Date) {
   const select = { id: true, rating: true, ratingDeviation: true, volatility: true, lastMatchAt: true } as const;
-  const [p1, p2] = await Promise.all([
-    tx.user.findUniqueOrThrow({ where: { id: row.player1Id }, select }),
-    tx.user.findUniqueOrThrow({ where: { id: row.player2Id }, select }),
-  ]);
+  // Requêtes séquentielles : une transaction n'a qu'une connexion (pas de requêtes parallèles dessus).
+  const p1 = await tx.user.findUniqueOrThrow({ where: { id: row.player1Id }, select });
+  const p2 = await tx.user.findUniqueOrThrow({ where: { id: row.player2Id }, select });
   const before = [p1, p2].map((p) =>
     inflateForInactivity({ rating: p.rating, deviation: p.ratingDeviation, volatility: p.volatility }, p.lastMatchAt, now),
   );

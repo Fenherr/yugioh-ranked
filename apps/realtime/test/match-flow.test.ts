@@ -31,6 +31,7 @@ beforeAll(async () => {
     {
       port: 0,
       webUrl: "http://localhost:3000",
+      authUrl: "http://localhost:3000",
       redisUrl: process.env.REDIS_URL!,
       redisPrefix: `test-${RUN_ID}`,
       timings: { readyCheck: PHASE_MS, match: PHASE_MS, resultEntry: PHASE_MS, confirmation: PHASE_MS },

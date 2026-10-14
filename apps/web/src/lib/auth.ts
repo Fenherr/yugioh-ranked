@@ -5,13 +5,15 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { admin, username } from "better-auth/plugins";
 import { linkEmail, sendEmail } from "./email";
-import { enabledSocialProviders } from "./social";
+import { getEnabledSocialProviders } from "./social";
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from "./username";
 
 const adminEmails = (process.env.ADMIN_EMAILS ?? "")
   .split(",")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
+
+const enabledSocialProviders = getEnabledSocialProviders();
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
