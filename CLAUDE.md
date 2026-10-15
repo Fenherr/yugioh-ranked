@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Duel Arena (https://duelarena.fr) : duels classés Yu-Gi-Oh! en remote IRL (webcam sur le tapis, PV, chrono, Bo3, cote Glicko-2). Le code, les commentaires, l'interface et les échanges avec l'utilisateur sont **en français**. Docs : [README.md](README.md) (fonctionnalités, commandes), [PLAN.md](PLAN.md) (architecture et règles), [DEPLOIEMENT.md](DEPLOIEMENT.md) (VPS Hostinger, Docker, Caddy).
+
+## Commandes
+
+Prérequis : Node 22+, Docker Desktop lancé. Tout se lance depuis la racine (workspaces npm) ; chaque app charge `../../.env` via `dotenv-cli`.
+
+```bash
+npm run services:up          # PostgreSQL (5433) + Redis (6380)
+npm run db:migrate           # migrations Prisma (puis REDÉMARRER npm run dev : il garde l'ancien client Prisma)
+npm run dev                  # web :3000 + realtime :4000
+npm run lint                 # ESLint (apps/web)
+npm run typecheck -w web     # idem -w realtime / -w @ygo/shared
+npm run build                # build Next.js
+npm test                     # unitaires (@ygo/shared) puis intégration (realtime, nécessite Docker)
+npm run test:e2e             # Playwright, démarre les serveurs s'ils ne tournent pas
+```
+
+Un seul test :
+
+```bash
+npx -w @ygo/shared vitest run src/glicko2.test.ts -t "nom du test"
+npm run test -w realtime -- -t "nom du test"
+npm run test:e2e -- e2e/legal.spec.ts --project=duel     # ou --project=chronos
+```
+
+Outils de dev : `npm run bot -w realtime -- <email> <mdp> [--dispute]` (adversaire fictif), `npm run seed:demo -w realtime [-- --reset]` (joueurs `@demo.test`).
+
+## Architecture
+
+Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `packages/shared` (logique pure, sans I/O), `packages/db` (Prisma 7, client généré dans `packages/db/generated`, adaptateur PrismaPg). Les packages exportent directement leurs sources `.ts` (pas de build).
+
+**Répartition des responsabilités**
+- **web** : pages, auth (Better Auth : email/mot de passe, pseudo, Discord/Google, plugin admin ; admins via `ADMIN_EMAILS`), server actions (réglages, admin), lectures Prisma pour profils / classement / admin.
+- **realtime** : seul détenteur de l'état des matchs. File d'attente et appariement par cote (`matchmaking/queue.ts`), cycle de vie des matchs (`matches/service.ts`), minuteurs persistants BullMQ (`matches/timers.ts` : ready check, fin du chrono, saisie et confirmation du résultat), judges (`judges/service.ts`), relais de signalisation WebRTC, identifiants TURN temporaires.
+- **shared** : machine à états du match (`match-machine.ts`, fonction pure `transition`), état en jeu PV / manches (`live.ts`), Glicko-2, appariement, durées, et **contrat Socket.IO typé** (`events.ts`), à modifier en même temps des deux côtés.
+
+**Flux clés**
+- Le socket s'authentifie une fois à la connexion : realtime appelle `GET {web}/api/auth/get-session` avec les cookies du navigateur (`apps/realtime/src/auth.ts`).
+- Toute action de match passe par `transition()` (shared) puis par une écriture Prisma en **verrou optimiste** (champ `version`, quelques tentatives, sinon `CONFLICT`). Cotes recalculées quand le match se termine, puis programmation du minuteur suivant et diffusion `match:state` (`PublicMatch`) à la salle.
+- Les décisions d'admin (trancher un litige, annuler, suspendre) passent de web à realtime par l'API interne `/internal/*` (en-tête `x-internal-secret` = `INTERNAL_API_SECRET`, client dans `apps/web/src/lib/realtime-admin.ts`), pour suivre le même chemin qu'un match normal.
+- En production, Caddy sert web et realtime sur la même origine (`/socket.io` vers realtime) ; en dev le client utilise `NEXT_PUBLIC_REALTIME_URL`.
+
+**WebRTC** (P2P, pas de serveur média)
+- `apps/web/src/lib/peer.ts` : connexion duel joueur ↔ joueur. « Perfect negotiation » : player1 est l'offreur (non poli), handshake `hello`, signaux traités en série, offres renvoyées dédoublonnées par la ligne SDP `o=`, recréation de la connexion par « génération » (retour de l'adversaire, échec durable).
+- `apps/web/src/lib/spectate.ts` : vidéo joueur → judges / spectateurs (canal `spectate`). Le joueur offre toujours, le spectateur répond seulement ; les signaux portent un tag `session` pour ignorer ceux d'une ancienne connexion. Spectateurs : 5 au plus, débit réduit (`SPECTATOR_MAX_BITRATE`) ; judges en pleine qualité.
+- Toute modification WebRTC se valide en relançant les E2E plusieurs fois (historiquement flaky).
+
+## Pièges
+
+- **Next.js 16 ≠ ce que vous connaissez** (voir `apps/web/AGENTS.md`) : lire `apps/web/node_modules/next/dist/docs/` (ou celui de la racine) avant d'écrire du code Next. `cacheComponents` est activé : `await connection()` avant `new Date()` / données dynamiques dans le rendu serveur, lectures dynamiques sous `<Suspense>`, `refresh()` dans les server actions.
+- Next garde les pages précédentes cachées dans le DOM : en E2E, utiliser `.filter({ visible: true })` si un locator matche deux fois.
+- Un fichier `"use server"` ne peut exporter que des fonctions async (pas de constantes).
+- E2E : `workers: 1` car les comptes `testeur1` / `testeur2` (`apps/web/e2e/fixtures.ts`) sont partagés. Le projet `chronos` lance une instance dédiée (ports 3100 / 4100, `MATCH_TIMINGS` raccourcis, `REDIS_PREFIX=e2e`, `NEXT_DIST_DIR=.next-e2e`). Avec `E2E_PROD_URL`, seul le projet `prod` s'exécute contre la pile Docker.
+- Windows : le shell Bash est Git Bash (il mangle les chemins des commandes docker : préférer PowerShell). Les chemins contenant des parenthèses (`app/(auth)`) se manipulent mieux avec les outils fichiers qu'avec des heredocs.
+- Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
+
+## État du projet (au 15 octobre 2026)
+
+### Terminé (sur `main`, poussé sur GitHub)
+- Les 7 étapes de [PLAN.md](PLAN.md) : comptes et auth, matchmaking par cote, salle de match (webcam, micro, PV, chrono 50 min), ready check, déclaration / confirmation / contestation du résultat, Glicko-2 et classement, profils, administration (litiges, suspensions), pile Docker de production.
+- Mise en ligne sur https://duelarena.fr (VPS Hostinger, `/opt/duel-arena`) : HTTPS par Caddy / Let's Encrypt, redirection `www` vers le domaine principal, emails via Resend (domaine vérifié).
+- Appels à un judge : rôle « judge », chat joueurs + judge, vidéo des deux terrains, outils (temps additionnel, correction PV / manches, décision).
+- Mode spectateur : `/watch`, vidéo et son des joueurs, 5 spectateurs au plus, refus possible dans les Réglages.
+- Pages légales et RGPD : pied de page (mentions légales, CGU, confidentialité, cookies), case « 15 ans ou plus + CGU » à l'inscription, suppression de compte dans les Réglages, mention Glicko-2 retirée de l'interface.
+
+### Reste à faire
+- Redéployer le serveur avec les dernières fonctionnalités (spectateurs, pages légales) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
+- Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
+- Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
+
+### Décisions importantes
+Règles de jeu, choisies par l'utilisateur :
+- **Bo3** ; chrono de 50 min lancé quand les deux joueurs sont prêts.
+- **Temps écoulé sans vainqueur en deux manches → défaite des deux, même à 1-0.** Pas de départage : seul un Bo3 joué jusqu'au bout rapporte des points.
+- Ready check de 2 min : sinon match annulé, sans points (avec temps de pénalité après plusieurs « Prêt » manqués).
+- Saisie du résultat en 5 min : sinon annulation si le match a été terminé avant la fin du chrono, défaite des deux si le temps était écoulé.
+- Le gagnant déclare le résultat (score et vainqueur du dé), **l'adversaire confirme ou conteste** ; une contestation va à l'admin, qui tranche d'après le journal horodaté du match. Aucun joueur ne peut ainsi s'attribuer seul une victoire.
+- Chaque joueur ne modifie **que ses propres PV et manches** (un judge peut corriger).
+- Le dé est une **statistique seulement** ; **pas de bonus pour un 2-0**.
+- Une seule caméra, filmant le tapis de jeu.
+- Admins désignés par email (`ADMIN_EMAILS`) : pas de rôle à attribuer à la main au lancement.
+
+Choix techniques :
+- **Serveur temps réel séparé de Next.js** : WebSockets persistants et minuteurs qui doivent se déclencher même si les joueurs ont fermé l'onglet (BullMQ persiste dans Redis et survit à un redémarrage).
+- **Vidéo en pair-à-pair, sans serveur média** : pas de coût d'infrastructure vidéo. D'où la limite de 5 spectateurs et leur débit réduit, puisque c'est la connexion montante du joueur qui envoie un flux à chacun.
+- **Spectateurs** réservés aux membres connectés, autorisés par défaut mais refusables par chaque joueur. Pas de chat pour eux : le chat reste entre joueurs et judge.
+- **Pas de bandeau cookies** : seuls des cookies strictement nécessaires (session, OAuth) et le stockage local des périphériques sont utilisés, ce qui en dispense selon la CNIL. Tout ajout de mesure d'audience imposera un consentement.
+- **Éditeur anonyme** dans les mentions légales (particulier, LCEN art. 6-III-2), coordonnées confiées à l'hébergeur. **Âge minimum 15 ans** (âge du consentement numérique en France).
+- **Suppression de compte = anonymisation** (« Joueur supprimé ») : les matchs passés restent, pour garder l'historique et les cotes des adversaires cohérents.
+- **Mention « Glicko-2 » retirée de l'interface** à la demande de l'utilisateur ; l'algorithme reste utilisé.
+
+## Façon de travailler
+
+**Mettre à jour ce fichier à la fin de chaque étape importante** (fonctionnalité terminée, fusion, déploiement, nouvelle décision) : sections « État du projet », « Décisions importantes » et « Pièges » si besoin.
+
+Une branche par fonctionnalité ; fusion dans `main` et `git push` (remote GitHub privé `origin`) **uniquement avec l'accord explicite de l'utilisateur**. Ne jamais committer `.env` / `.env.production`. Déploiement : sur le VPS, `git pull` puis `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build` (les migrations s'appliquent au démarrage).
