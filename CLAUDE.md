@@ -27,7 +27,7 @@ npm run test -w realtime -- -t "nom du test"
 npm run test:e2e -- e2e/legal.spec.ts --project=duel     # ou --project=chronos
 ```
 
-Outils de dev : `npm run bot -w realtime -- <email> <mdp> [--dispute]` (adversaire fictif), `npm run seed:demo -w realtime [-- --reset]` (joueurs `@demo.test`).
+Outils de dev : `npm run bot -w realtime -- <email> <mdp> [--dispute] [--unranked]` (adversaire fictif), `npm run seed:demo -w realtime [-- --reset]` (joueurs `@demo.test`).
 
 ## Architecture
 
@@ -35,13 +35,15 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 
 **Répartition des responsabilités**
 - **web** : pages, auth (Better Auth : email/mot de passe, pseudo, Discord/Google, plugin admin ; admins via `ADMIN_EMAILS`), server actions (réglages, admin), lectures Prisma pour profils / classement / admin.
-- **realtime** : seul détenteur de l'état des matchs. File d'attente et appariement par cote (`matchmaking/queue.ts`), cycle de vie des matchs (`matches/service.ts`), minuteurs persistants BullMQ (`matches/timers.ts` : ready check, fin du chrono, saisie et confirmation du résultat), judges (`judges/service.ts`), relais de signalisation WebRTC, identifiants TURN temporaires.
+- **realtime** : seul détenteur de l'état des matchs. Files d'attente classée / non classée et appariement par cote (`matchmaking/queue.ts`), cycle de vie des matchs (`matches/service.ts`), minuteurs persistants BullMQ (`matches/timers.ts` : ready check, fin du chrono, saisie et confirmation du résultat), judges (`judges/service.ts`), amis et messages privés (`friends/service.ts` ; présence et défis câblés dans `app.ts`), relais de signalisation WebRTC, identifiants TURN temporaires.
 - **shared** : machine à états du match (`match-machine.ts`, fonction pure `transition`), état en jeu PV / manches (`live.ts`), Glicko-2, appariement, durées, et **contrat Socket.IO typé** (`events.ts`), à modifier en même temps des deux côtés.
 
 **Flux clés**
 - Le socket s'authentifie une fois à la connexion : realtime appelle `GET {web}/api/auth/get-session` avec les cookies du navigateur (`apps/realtime/src/auth.ts`).
 - Toute action de match passe par `transition()` (shared) puis par une écriture Prisma en **verrou optimiste** (champ `version`, quelques tentatives, sinon `CONFLICT`). Cotes recalculées quand le match se termine, puis programmation du minuteur suivant et diffusion `match:state` (`PublicMatch`) à la salle.
 - Les décisions d'admin (trancher un litige, annuler, suspendre) passent de web à realtime par l'API interne `/internal/*` (en-tête `x-internal-secret` = `INTERNAL_API_SECRET`, client dans `apps/web/src/lib/realtime-admin.ts`), pour suivre le même chemin qu'un match normal.
+- Présence des amis : calculée à la demande (sockets dans la salle `user:<id>` + match en cours) ; tout changement (connexion, dernier onglet fermé, début / fin de match) envoie `friends:changed` aux amis, qui redemandent `friends:list`. Défis : clé Redis `challenge:<de>:<à>` avec TTL, acceptation atomique (`GETDEL`).
+- Saisons (`apps/web/src/lib/seasons.ts`) : la fin de saison est une server action admin (pas de passage par realtime, sauf l'annulation des matchs classés en cours) ; une seule saison sans `endedAt`.
 - En production, Caddy sert web et realtime sur la même origine (`/socket.io` vers realtime) ; en dev le client utilise `NEXT_PUBLIC_REALTIME_URL`.
 
 **WebRTC** (P2P, pas de serveur média)
@@ -56,6 +58,8 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - Un fichier `"use server"` ne peut exporter que des fonctions async (pas de constantes).
 - E2E : `workers: 1` car les comptes `testeur1` / `testeur2` (`apps/web/e2e/fixtures.ts`) sont partagés. Le projet `chronos` lance une instance dédiée (ports 3100 / 4100, `MATCH_TIMINGS` raccourcis, `REDIS_PREFIX=e2e`, `NEXT_DIST_DIR=.next-e2e`). Avec `E2E_PROD_URL`, seul le projet `prod` s'exécute contre la pile Docker.
 - Windows : le shell Bash est Git Bash (il mangle les chemins des commandes docker : préférer PowerShell). Les chemins contenant des parenthèses (`app/(auth)`) se manipulent mieux avec les outils fichiers qu'avec des heredocs.
+- L'en-tête (`site-header.tsx`) a un flou d'arrière-plan (`backdrop-blur`), qui piège les éléments `fixed` de ses descendants : panneaux et overlays ouverts depuis l'en-tête passent par `createPortal(…, document.body)` (voir `components/friends/friends-panel.tsx`).
+- Le test E2E de fin de saison remet à zéro **toutes** les cotes de la base de dev : il sauvegarde puis restaure le classement (`snapshotLadder` / `restoreLadder`) et n'est jamais lancé en mode `prod`.
 - Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
 
 ## État du projet (au 15 octobre 2026)
@@ -67,8 +71,15 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - Mode spectateur : `/watch`, vidéo et son des joueurs, 5 spectateurs au plus, refus possible dans les Réglages.
 - Pages légales et RGPD : pied de page (mentions légales, CGU, confidentialité, cookies), case « 15 ans ou plus + CGU » à l'inscription, suppression de compte dans les Réglages, mention Glicko-2 retirée de l'interface.
 
+### Terminé sur des branches, en attente de l'accord de l'utilisateur pour fusionner
+Branches empilées `non-classe` → `amis` → `saisons` → `matchs-en-direct` (fusionner la dernière dans `main` apporte tout). Tests : 45 unitaires, 35 d'intégration, 22 E2E, build OK.
+- **Mode non classé** : `Match.ranked`, file séparée (appariement par cote), aucune cote ni statistique modifiée, mention « Non classé » partout.
+- **Amis** : demandes par pseudo, présence (vert en ligne / orange en match / gris hors ligne), bouton « Regarder » vers le match d'un ami, messages privés persistants avec non-lus, défi en non classé.
+- **Saisons** : bouton admin « Terminer la saison et réinitialiser le classement » ; classement final archivé et consultable.
+- **Matchs en direct** : cote moyenne, temps restant, tri.
+
 ### Reste à faire
-- Redéployer le serveur avec les dernières fonctionnalités (spectateurs, pages légales) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Fusionner les branches ci-dessus (avec l'accord de l'utilisateur), puis redéployer le serveur (spectateurs, pages légales et ces nouveautés ; 4 migrations) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
@@ -93,6 +104,11 @@ Choix techniques :
 - **Éditeur anonyme** dans les mentions légales (particulier, LCEN art. 6-III-2), coordonnées confiées à l'hébergeur. **Âge minimum 15 ans** (âge du consentement numérique en France).
 - **Suppression de compte = anonymisation** (« Joueur supprimé ») : les matchs passés restent, pour garder l'historique et les cotes des adversaires cohérents.
 - **Mention « Glicko-2 » retirée de l'interface** à la demande de l'utilisateur ; l'algorithme reste utilisé.
+- **Non classé** (choix de l'utilisateur : file dédiée + défi entre amis) : appariement par cote quand même, pour des matchs équilibrés ; mêmes règles et même arbitrage que le classé. Les statistiques de dé ne comptent que les matchs classés, comme les victoires / défaites.
+- **Défi entre amis = toujours non classé** : un défi choisi ne doit pas pouvoir servir à gonfler une cote (arrangements entre amis).
+- **Messages privés persistants** (choix de l'utilisateur) : historique, réception hors ligne et non-lus ; supprimés avec le compte, y compris les messages reçus. 100 amis et demandes au plus.
+- **Regarder la partie d'un ami** suit les mêmes règles que les spectateurs (choix de l'utilisateur) : refus des joueurs respecté, 5 places.
+- **Reset du ladder = nouvelle saison** (choix de l'utilisateur) : classement final archivé, cotes remises à 1500 et placement à refaire, historique des matchs conservé. Litiges à trancher avant (sinon leur résolution compterait dans la nouvelle saison) ; matchs classés en cours annulés. La courbe de cote du profil ne montre que la saison en cours.
 
 ## Façon de travailler
 
