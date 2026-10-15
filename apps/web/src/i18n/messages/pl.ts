@@ -51,6 +51,13 @@ export const pl: Messages = {
     subtitle: "Graj własnymi kartami z przeciwnikiem na swoim poziomie, przez kamerę. Wspinaj się w rankingu.",
     play: "Zagraj teraz",
     register: "Utwórz konto",
+    live: {
+      title: "Trwające pojedynki",
+      all: "Zobacz wszystkie",
+      badge: "Na żywo",
+      previous: "Poprzednie pojedynki",
+      next: "Następne pojedynki",
+    },
     features: {
       ranked: {
         title: "Rankingowe dobieranie",

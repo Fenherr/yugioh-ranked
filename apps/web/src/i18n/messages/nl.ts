@@ -50,6 +50,13 @@ export const nl: Messages = {
     subtitle: "Speel met je eigen kaarten tegen een tegenstander van jouw niveau, via webcam. Klim op de ranglijst.",
     play: "Nu spelen",
     register: "Account aanmaken",
+    live: {
+      title: "Lopende duels",
+      all: "Alles bekijken",
+      badge: "Live",
+      previous: "Vorige duels",
+      next: "Volgende duels",
+    },
     features: {
       ranked: {
         title: "Gerankte matchmaking",

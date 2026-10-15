@@ -60,7 +60,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - E2E : `workers: 1` car les comptes `testeur1` / `testeur2` (`apps/web/e2e/fixtures.ts`) sont partagés. Le projet `chronos` lance une instance dédiée (ports 3100 / 4100, `MATCH_TIMINGS` raccourcis, `REDIS_PREFIX=e2e`, `NEXT_DIST_DIR=.next-e2e`). Avec `E2E_PROD_URL`, seul le projet `prod` s'exécute contre la pile Docker.
 - Windows : le shell Bash est Git Bash (il mangle les chemins des commandes docker : préférer PowerShell). Les chemins contenant des parenthèses (`app/(auth)`) se manipulent mieux avec les outils fichiers qu'avec des heredocs.
 - **Tout texte d'interface passe par les dictionnaires** : ajouter la clé dans `fr.ts` et les 7 autres langues (TypeScript l'exige). Les E2E tournent en français (`locale: "fr-FR"` dans Playwright) et ciblent les textes français. Restent en français : pages légales (qui font foi), administration, messages système du chat générés par le serveur temps réel, emails.
-- Contrôles React contrôlés en E2E : une saisie faite avant l'hydratation (première compilation en dev) peut être perdue ; refaire la saisie dans un `expect(...).toPass()` (voir `account.spec.ts`).
+- Champs contrôlés en E2E : au démarrage à froid du serveur de dev, une page peut rester un moment non interactive (recompilations « Fast Refresh ») et ignorer la saisie ; refaire la saisie et recharger la page si besoin (`fillUntilEnabled` dans `account.spec.ts`).
 - L'en-tête (`site-header.tsx`) a un flou d'arrière-plan (`backdrop-blur`), qui piège les éléments `fixed` de ses descendants : panneaux et overlays ouverts depuis l'en-tête passent par `createPortal(…, document.body)` (voir `components/friends/friends-panel.tsx`).
 - Le test E2E de fin de saison remet à zéro **toutes** les cotes de la base de dev : il sauvegarde puis restaure le classement (`snapshotLadder` / `restoreLadder`) et n'est jamais lancé en mode `prod`.
 - Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
@@ -80,7 +80,8 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Matchs en direct** : cote moyenne, temps restant, tri.
 - **Réglages du compte** : changement de pseudo (1 fois / 30 jours, mots interdits), de mot de passe (ou ajout pour les comptes Discord / Google) ; liste de mots interdits gérée par l'admin (Administration → Mots interdits).
 - **Langues** : FR, EN, DE, ES, IT, PT, NL, PL ; sélecteur dans le pied de page et les Réglages.
-- **Micro du judge** (branche `judge-micro`, en attente de fusion) : le judge qui a pris l'appel peut parler aux deux joueurs ; à la fin de son appel (clôture ou fin du match), il revient au tableau des appels.
+- **Micro du judge** : le judge qui a pris l'appel peut parler aux deux joueurs ; à la fin de son appel (clôture ou fin du match), il revient au tableau des appels.
+- **Accueil** : « Créer un compte » masqué une fois connecté ; carrousel des matchs en cours (membres connectés, masqué s'il n'y en a aucun).
 
 ### Reste à faire
 - Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (5 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).

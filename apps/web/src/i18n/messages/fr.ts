@@ -51,6 +51,13 @@ export const fr = {
     subtitle: "Jouez avec vos propres cartes face à un adversaire de votre niveau, par webcam. Grimpez dans le classement.",
     play: "Jouer maintenant",
     register: "Créer un compte",
+    live: {
+      title: "Matchs en cours",
+      all: "Tout voir",
+      badge: "En direct",
+      previous: "Matchs précédents",
+      next: "Matchs suivants",
+    },
     features: {
       ranked: {
         title: "Matchmaking classé",

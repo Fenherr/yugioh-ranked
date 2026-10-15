@@ -1,5 +1,6 @@
 import { Heart, Timer, Trophy, Video } from "lucide-react";
 import Link from "next/link";
+import { LiveCarousel, RegisterButton } from "@/components/home/home-client";
 import { buttonVariants } from "@/components/ui/button";
 import { getT } from "@/i18n/server";
 import { rich } from "@/i18n/rich";
@@ -24,11 +25,11 @@ export default async function Home() {
           <Link href="/play" className={buttonVariants({ size: "lg" })}>
             {t("home.play")}
           </Link>
-          <Link href="/register" className={buttonVariants({ size: "lg", variant: "outline" })}>
-            {t("home.register")}
-          </Link>
+          <RegisterButton />
         </div>
       </section>
+
+      <LiveCarousel />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {FEATURES.map(({ icon: Icon, key }) => (

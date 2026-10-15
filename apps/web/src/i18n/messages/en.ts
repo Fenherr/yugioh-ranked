@@ -50,6 +50,13 @@ export const en: Messages = {
     subtitle: "Play with your own cards against an opponent of your level, over webcam. Climb the leaderboard.",
     play: "Play now",
     register: "Create an account",
+    live: {
+      title: "Live matches",
+      all: "See all",
+      badge: "Live",
+      previous: "Previous matches",
+      next: "Next matches",
+    },
     features: {
       ranked: {
         title: "Ranked matchmaking",

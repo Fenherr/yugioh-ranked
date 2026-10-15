@@ -83,14 +83,19 @@ test("changer de mot de passe : ancien mot de passe vérifié, nouveau utilisabl
 });
 
 /**
- * Champ contrôlé : en dev, une saisie faite avant l'hydratation (ou juste avant une recompilation qui
- * recharge la page) est perdue ; on la refait jusqu'à ce que le bouton associé s'active.
+ * Champ contrôlé : au démarrage à froid du serveur de dev, la page peut rester non interactive (saisie
+ * ignorée pendant les recompilations) ; on recharge alors la page et on refait la saisie.
  */
 async function fillUntilEnabled(field: Locator, value: string, button: Locator) {
   await expect(async () => {
     await field.fill(value);
-    await expect(button).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+    try {
+      await expect(button).toBeEnabled({ timeout: 2_000 });
+    } catch (error) {
+      await field.page().reload();
+      throw error;
+    }
+  }).toPass({ timeout: 60_000 });
 }
 
 test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis retiré", async ({ browser, baseURL }) => {

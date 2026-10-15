@@ -50,6 +50,13 @@ export const pt: Messages = {
     subtitle: "Joga com as tuas próprias cartas contra um adversário do teu nível, por webcam. Sobe na classificação.",
     play: "Jogar agora",
     register: "Criar uma conta",
+    live: {
+      title: "Duelos a decorrer",
+      all: "Ver todos",
+      badge: "Em direto",
+      previous: "Duelos anteriores",
+      next: "Duelos seguintes",
+    },
     features: {
       ranked: {
         title: "Emparelhamento ranqueado",

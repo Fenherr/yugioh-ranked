@@ -50,6 +50,13 @@ export const de: Messages = {
     subtitle: "Spiele mit deinen eigenen Karten per Webcam gegen Gegner auf deinem Niveau. Steig in der Rangliste auf.",
     play: "Jetzt spielen",
     register: "Konto erstellen",
+    live: {
+      title: "Laufende Matches",
+      all: "Alle ansehen",
+      badge: "Live",
+      previous: "Vorherige Matches",
+      next: "Nächste Matches",
+    },
     features: {
       ranked: {
         title: "Gewertetes Matchmaking",
