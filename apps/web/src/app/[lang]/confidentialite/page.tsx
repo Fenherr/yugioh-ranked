@@ -32,7 +32,7 @@ export default function ConfidentialitePage() {
         </thead>
         <tbody>
           <tr>
-            <td>Email, pseudo, mot de passe (stocké chiffré, jamais en clair), avatar et identifiant si vous vous connectez avec Discord ou Google</td>
+            <td>Email, pseudo, mot de passe (stocké chiffré, jamais en clair), photo de profil si vous en envoyez une, avatar et identifiant si vous vous connectez avec Discord ou Google</td>
             <td>Créer et sécuriser votre compte, vous envoyer les emails de confirmation et de réinitialisation du mot de passe</td>
             <td>Exécution du service (contrat)</td>
           </tr>
@@ -112,6 +112,7 @@ export default function ConfidentialitePage() {
           supprimez votre compte.
         </li>
         <li>Messages du chat : supprimés avec votre compte.</li>
+        <li>Photo de profil : supprimée dès que vous la retirez (ou qu&apos;un administrateur la retire) et avec votre compte.</li>
         <li>
           Liste d&apos;amis et messages privés : conservés tant que votre compte existe ; supprimés avec lui (y compris
           les messages que vos amis vous ont envoyés).

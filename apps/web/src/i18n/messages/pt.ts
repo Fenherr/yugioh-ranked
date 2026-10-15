@@ -514,6 +514,17 @@ export const pt: Messages = {
   settings: {
     notSaved: "Definição não guardada.",
     languageText: "Idioma da interface. As páginas legais continuam em francês.",
+    avatar: {
+      title: "Foto de perfil",
+      text: "Aparece no teu perfil, na classificação, nos duelos e nas listas de amigos. Nada de imagens chocantes, de ódio ou de outra pessoa: um administrador pode removê-la.",
+      choose: "Escolher uma foto",
+      remove: "Remover a foto",
+      hint: "PNG, JPEG, WebP ou GIF. A imagem é recortada em quadrado.",
+      tooBig: "Imagem demasiado pesada.",
+      invalid: "Este ficheiro não é uma imagem válida.",
+      saved: "Foto de perfil atualizada.",
+      removed: "Foto de perfil removida.",
+    },
     username: {
       text: "O teu nome no site (perfil, classificação, duelos). Insultos, discurso de ódio e nomes que façam pensar numa conta oficial são recusados.",
       submit: "Mudar o nome de utilizador",

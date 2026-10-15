@@ -528,6 +528,17 @@ export const pl: Messages = {
   settings: {
     notSaved: "Nie zapisano ustawienia.",
     languageText: "Język interfejsu. Strony prawne pozostają po francusku.",
+    avatar: {
+      title: "Zdjęcie profilowe",
+      text: "Widoczne na twoim profilu, w rankingu, w pojedynkach i na listach znajomych. Żadnych szokujących lub nienawistnych obrazów ani zdjęć innych osób: administrator może je usunąć.",
+      choose: "Wybierz zdjęcie",
+      remove: "Usuń zdjęcie",
+      hint: "PNG, JPEG, WebP lub GIF. Obraz zostanie przycięty do kwadratu.",
+      tooBig: "Obraz jest za duży.",
+      invalid: "Ten plik nie jest prawidłowym obrazem.",
+      saved: "Zaktualizowano zdjęcie profilowe.",
+      removed: "Usunięto zdjęcie profilowe.",
+    },
     username: {
       text: "Twoja nazwa na stronie (profil, ranking, pojedynki). Obelgi, mowa nienawiści i nazwy sugerujące oficjalne konto są odrzucane.",
       submit: "Zmień nazwę użytkownika",

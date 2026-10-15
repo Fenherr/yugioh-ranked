@@ -56,6 +56,7 @@ model User {
   directMessagesSent     DirectMessage[] @relation("dmSender")
   directMessagesReceived DirectMessage[] @relation("dmRecipient")
   seasonStandings        SeasonStanding[]
+  avatar                 Avatar?
 
   @@index([rating])
   @@map("user")
@@ -320,4 +321,16 @@ model ForbiddenWord {
   createdAt DateTime @default(now())
 
   @@map("forbidden_word")
+}
+
+// Photo de profil envoyée par le joueur (carré 256 px, recadré et compressé dans le navigateur).
+// Servie par /api/avatars/<userId> ; `user.image` pointe vers cette adresse (versionnée).
+model Avatar {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mimeType  String
+  updatedAt DateTime @updatedAt
+
+  @@map("avatar")
 }

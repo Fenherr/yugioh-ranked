@@ -44,7 +44,7 @@ export function RegisterForm() {
       name: username,
       username,
       displayUsername: username,
-      callbackURL: "/play",
+      callbackURL: "/",
     });
     setPending(false);
     if (error) {
@@ -64,7 +64,7 @@ export function RegisterForm() {
             email: () => <span className="text-foreground">{sentTo}</span>,
           })}
         </p>
-        <Button variant="link" onClick={() => authClient.sendVerificationEmail({ email: sentTo, callbackURL: "/play" })}>
+        <Button variant="link" onClick={() => authClient.sendVerificationEmail({ email: sentTo, callbackURL: "/" })}>
           {t("auth.register.resend")}
         </Button>
       </div>

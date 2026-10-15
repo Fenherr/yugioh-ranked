@@ -514,6 +514,17 @@ export const de: Messages = {
   settings: {
     notSaved: "Einstellung nicht gespeichert.",
     languageText: "Sprache der Oberfläche. Die rechtlichen Seiten bleiben auf Französisch.",
+    avatar: {
+      title: "Profilbild",
+      text: "Wird auf deinem Profil, in der Rangliste, in Matches und in Freundeslisten angezeigt. Keine schockierenden oder hasserfüllten Bilder und keine Bilder anderer Personen: Ein Administrator kann es entfernen.",
+      choose: "Bild auswählen",
+      remove: "Bild entfernen",
+      hint: "PNG, JPEG, WebP oder GIF. Das Bild wird quadratisch zugeschnitten.",
+      tooBig: "Bild zu groß.",
+      invalid: "Diese Datei ist kein gültiges Bild.",
+      saved: "Profilbild aktualisiert.",
+      removed: "Profilbild entfernt.",
+    },
     username: {
       text: "Dein Name auf der Seite (Profil, Rangliste, Matches). Beleidigungen, Hassrede und Namen, die ein offizielles Konto vortäuschen, werden abgelehnt.",
       submit: "Benutzernamen ändern",

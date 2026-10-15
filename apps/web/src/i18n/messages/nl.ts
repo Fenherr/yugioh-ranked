@@ -514,6 +514,17 @@ export const nl: Messages = {
   settings: {
     notSaved: "Instelling niet opgeslagen.",
     languageText: "Taal van de interface. De juridische pagina's blijven in het Frans.",
+    avatar: {
+      title: "Profielfoto",
+      text: "Te zien op je profiel, in de ranglijst, in duels en in vriendenlijsten. Geen schokkende of haatdragende afbeeldingen en geen foto's van iemand anders: een beheerder kan hem verwijderen.",
+      choose: "Foto kiezen",
+      remove: "Foto verwijderen",
+      hint: "PNG, JPEG, WebP of GIF. De afbeelding wordt vierkant bijgesneden.",
+      tooBig: "Afbeelding te groot.",
+      invalid: "Dit bestand is geen geldige afbeelding.",
+      saved: "Profielfoto bijgewerkt.",
+      removed: "Profielfoto verwijderd.",
+    },
     username: {
       text: "Je naam op de site (profiel, ranglijst, duels). Beledigingen, haatdragende taal en namen die op een officieel account lijken, worden geweigerd.",
       submit: "Gebruikersnaam wijzigen",

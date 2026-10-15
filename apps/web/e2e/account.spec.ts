@@ -137,3 +137,60 @@ test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis 
     await removeForbiddenWord(word);
   }
 });
+
+test("photo de profil : envoi recadré, affichée partout, retirée par l'admin", async ({ browser, baseURL }) => {
+  const tmp = await temporaryAccount(browser, baseURL!);
+  const { page } = tmp;
+  try {
+    // Image rectangulaire (PNG) générée dans le navigateur.
+    await page.goto("/settings");
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 400;
+      canvas.height = 300;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#e3b341";
+      context.fillRect(0, 0, 400, 300);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await page.getByLabel("Choisir une photo").setInputFiles({
+      name: "photo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    await expect(page.getByText("Photo de profil mise à jour.")).toBeVisible();
+
+    // L'en-tête affiche la photo, servie en carré de 256 px par /api/avatars.
+    const headerImage = page.getByRole("banner").locator("img");
+    await expect(headerImage).toHaveAttribute("src", /\/api\/avatars\//);
+    const src = (await headerImage.getAttribute("src"))!;
+    const response = await page.request.get(src);
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()["content-type"]).toMatch(/^image\/(webp|jpeg)$/);
+    const size = await page.evaluate(async (url) => {
+      const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+      return [bitmap.width, bitmap.height];
+    }, src);
+    expect(size).toEqual([256, 256]);
+
+    // Un fichier qui n'est pas une image est refusé.
+    await page.getByLabel("Choisir une photo").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("pas une image") });
+    await expect(page.getByText("Ce fichier n'est pas une image valide.")).toBeVisible();
+
+    // L'admin retire la photo : le joueur revient à ses initiales.
+    const admin = await adminPage(browser, baseURL!);
+    try {
+      await admin.page.goto(`/admin/players?q=${tmp.account.username}`);
+      await admin.page.getByRole("button", { name: "Retirer la photo" }).click();
+      await expect(admin.page.getByText("Photo de profil retirée.")).toBeVisible();
+    } finally {
+      await admin.close();
+    }
+    expect((await page.request.get(src)).status()).toBe(404);
+    await page.reload();
+    await expect(page.getByRole("banner").locator("img")).toHaveCount(0);
+  } finally {
+    await tmp.close();
+    await tmp.remove();
+  }
+});

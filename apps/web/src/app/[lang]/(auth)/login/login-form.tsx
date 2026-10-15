@@ -40,13 +40,13 @@ export function LoginForm() {
       if (error.code === "EMAIL_NOT_VERIFIED" && isEmail) setUnverifiedEmail(identifier);
       return;
     }
-    router.push("/play");
+    router.replace("/");
     router.refresh();
   }
 
   async function resendVerification() {
     if (!unverifiedEmail) return;
-    const { error } = await authClient.sendVerificationEmail({ email: unverifiedEmail, callbackURL: "/play" });
+    const { error } = await authClient.sendVerificationEmail({ email: unverifiedEmail, callbackURL: "/" });
     if (error) toast.error(authErrorMessage(error));
     else toast.success(t("auth.login.verificationResent"));
   }

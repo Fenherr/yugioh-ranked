@@ -6,7 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { isSuspended, searchPlayers } from "@/lib/admin";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton, BanForm } from "../action-button";
-import { banPlayerAction, setJudgeRoleAction, unbanPlayerAction } from "../actions";
+import { banPlayerAction, removePlayerAvatarAction, setJudgeRoleAction, unbanPlayerAction } from "../actions";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export const metadata: Metadata = { title: "Joueurs" };
 
@@ -71,6 +72,10 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                   return (
                     <tr key={player.id} className="border-t align-middle">
                       <td className="py-2 pr-3">
+                        <Avatar className="mr-2 inline-flex size-6 align-middle">
+                          {player.image && <AvatarImage src={player.image} alt="" />}
+                          <AvatarFallback className="text-[10px]">{(name ?? "?").slice(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
                         {player.username ? (
                           <Link href={`/profile/${player.username}`} className="font-medium hover:underline">
                             {name}
@@ -100,6 +105,14 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                         )}
                       </td>
                       <td className="flex flex-wrap justify-end gap-2 py-2">
+                        {player.image && (
+                          <ActionButton
+                            action={removePlayerAvatarAction.bind(null, player.id)}
+                            label="Retirer la photo"
+                            variant="secondary"
+                            confirm={`Retirer la photo de profil de ${name ?? "ce joueur"} ?`}
+                          />
+                        )}
                         {player.role !== "admin" && player.username && (
                           <ActionButton
                             action={setJudgeRoleAction.bind(null, player.id, player.role !== "judge")}

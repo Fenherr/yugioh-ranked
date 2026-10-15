@@ -515,6 +515,17 @@ export const fr = {
   settings: {
     notSaved: "Réglage non enregistré.",
     languageText: "Langue de l'interface. Les pages légales restent en français.",
+    avatar: {
+      title: "Photo de profil",
+      text: "Affichée sur votre profil, dans le classement, en match et dans la liste d'amis. Pas d'image choquante, haineuse ou de quelqu'un d'autre : un administrateur peut la retirer.",
+      choose: "Choisir une photo",
+      remove: "Retirer la photo",
+      hint: "PNG, JPEG, WebP ou GIF. L'image est recadrée en carré.",
+      tooBig: "Image trop lourde.",
+      invalid: "Ce fichier n'est pas une image valide.",
+      saved: "Photo de profil mise à jour.",
+      removed: "Photo de profil retirée.",
+    },
     username: {
       text: "Votre nom sur le site (profil, classement, matchs). Les insultes, propos haineux et noms laissant croire à un compte officiel sont refusés.",
       submit: "Changer de pseudo",

@@ -514,6 +514,17 @@ export const en: Messages = {
   settings: {
     notSaved: "Setting not saved.",
     languageText: "Interface language. Legal pages remain in French.",
+    avatar: {
+      title: "Profile picture",
+      text: "Shown on your profile, on the leaderboard, in matches and in friend lists. No shocking or hateful images, nor pictures of someone else: an administrator can remove it.",
+      choose: "Choose a picture",
+      remove: "Remove the picture",
+      hint: "PNG, JPEG, WebP or GIF. The image is cropped to a square.",
+      tooBig: "Image too large.",
+      invalid: "This file is not a valid image.",
+      saved: "Profile picture updated.",
+      removed: "Profile picture removed.",
+    },
     username: {
       text: "Your name on the site (profile, leaderboard, matches). Insults, hate speech and names suggesting an official account are refused.",
       submit: "Change username",

@@ -1,14 +1,51 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { RESET_SEASON_CONFIRMATION as RESET_CONFIRMATION } from "@/lib/site";
-import { resetSeasonAction } from "./actions";
+import { RESET_SEASON_CONFIRMATION, WIPE_RANKED_CONFIRMATION } from "@/lib/site";
+import { type ActionResult, resetSeasonAction, wipeRankedAction } from "./actions";
 
 /** Fin de saison : confirmation par saisie d'une phrase, l'opération étant irréversible. */
 export function ResetSeason() {
+  return (
+    <PhraseConfirmed
+      icon={<RotateCcw />}
+      label="Terminer la saison et réinitialiser le classement"
+      submitLabel="Terminer la saison"
+      phrase={RESET_SEASON_CONFIRMATION}
+      action={resetSeasonAction}
+    />
+  );
+}
+
+/** Effacement total du classement (matchs classés compris). */
+export function WipeRanked() {
+  return (
+    <PhraseConfirmed
+      icon={<Trash2 />}
+      label="Effacer complètement le classement"
+      submitLabel="Tout effacer"
+      phrase={WIPE_RANKED_CONFIRMATION}
+      action={wipeRankedAction}
+    />
+  );
+}
+
+function PhraseConfirmed({
+  icon,
+  label,
+  submitLabel,
+  phrase,
+  action,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  submitLabel: string;
+  phrase: string;
+  action: (confirmation: string) => Promise<ActionResult>;
+}) {
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [pending, startTransition] = useTransition();
@@ -16,7 +53,7 @@ export function ResetSeason() {
   if (!open) {
     return (
       <Button variant="destructive" onClick={() => setOpen(true)}>
-        <RotateCcw /> Terminer la saison et réinitialiser le classement
+        {icon} {label}
       </Button>
     );
   }
@@ -27,7 +64,7 @@ export function ResetSeason() {
       onSubmit={(event) => {
         event.preventDefault();
         startTransition(async () => {
-          const result = await resetSeasonAction(confirmation);
+          const result = await action(confirmation);
           if (!result.ok) return void toast.error(result.message);
           toast.success(result.message);
           setOpen(false);
@@ -36,7 +73,9 @@ export function ResetSeason() {
       }}
     >
       <label className="flex flex-col gap-1 text-sm">
-        Pour confirmer, tapez <strong>{RESET_CONFIRMATION}</strong> :
+        <span>
+          Pour confirmer, tapez <strong>{phrase}</strong> :
+        </span>
         <input
           value={confirmation}
           onChange={(e) => setConfirmation(e.target.value)}
@@ -46,8 +85,8 @@ export function ResetSeason() {
         />
       </label>
       <div className="flex gap-2">
-        <Button type="submit" variant="destructive" disabled={pending || confirmation.trim().toUpperCase() !== RESET_CONFIRMATION}>
-          Terminer la saison
+        <Button type="submit" variant="destructive" disabled={pending || confirmation.trim().toUpperCase() !== phrase}>
+          {submitLabel}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
           Annuler

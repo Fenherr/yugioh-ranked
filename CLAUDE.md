@@ -62,6 +62,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Tout texte d'interface passe par les dictionnaires** : ajouter la clé dans `fr.ts` et les 7 autres langues (TypeScript l'exige). Les E2E tournent en français (`locale: "fr-FR"` dans Playwright) et ciblent les textes français. Restent en français : pages légales (qui font foi), administration, messages système du chat générés par le serveur temps réel, emails.
 - Champs contrôlés en E2E : au démarrage à froid du serveur de dev, une page peut rester un moment non interactive (recompilations « Fast Refresh ») et ignorer la saisie ; refaire la saisie et recharger la page si besoin (`fillUntilEnabled` dans `account.spec.ts`).
 - L'en-tête (`site-header.tsx`) a un flou d'arrière-plan (`backdrop-blur`), qui piège les éléments `fixed` de ses descendants : panneaux et overlays ouverts depuis l'en-tête passent par `createPortal(…, document.body)` (voir `components/friends/friends-panel.tsx`).
+- L'effacement total du classement n'a **pas** de test E2E (il supprimerait les matchs de la base de dev) : il est testé dans une transaction annulée (`npm run test:unit -w web`, lancé avec `--conditions=react-server` pour `server-only`).
 - Le test E2E de fin de saison remet à zéro **toutes** les cotes de la base de dev : il sauvegarde puis restaure le classement (`snapshotLadder` / `restoreLadder`) et n'est jamais lancé en mode `prod`.
 - Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
 
@@ -82,6 +83,8 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Langues** : FR, EN, DE, ES, IT, PT, NL, PL ; sélecteur dans le pied de page et les Réglages.
 - **Micro du judge** : le judge qui a pris l'appel peut parler aux deux joueurs ; à la fin de son appel (clôture ou fin du match), il revient au tableau des appels.
 - **Accueil** : « Créer un compte » masqué une fois connecté ; carrousel des matchs en cours (membres connectés, masqué s'il n'y en a aucun).
+- **Connexion** : retour sur l'accueil (formulaire, Discord / Google ; nouveaux comptes OAuth → choix du pseudo).
+- **Photo de profil** (Réglages), retirable par l'admin ; **effacement total du classement** (bouton admin, en plus de la fin de saison).
 
 ### Reste à faire
 - Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (5 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).

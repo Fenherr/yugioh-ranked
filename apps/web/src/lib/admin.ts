@@ -84,6 +84,7 @@ export async function searchPlayers(query: string) {
       banExpires: true,
       rating: true,
       matchesPlayed: true,
+      image: true,
       createdAt: true,
     },
   });

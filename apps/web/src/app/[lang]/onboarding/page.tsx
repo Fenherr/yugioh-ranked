@@ -23,6 +23,6 @@ export default async function OnboardingPage() {
 
 async function OnboardingGate() {
   const user = await requireUser({ allowMissingUsername: true });
-  if (user.username) redirect("/play");
+  if (user.username) redirect("/");
   return <OnboardingForm />;
 }

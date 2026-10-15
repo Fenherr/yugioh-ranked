@@ -31,7 +31,7 @@ export function OnboardingForm() {
       setError(authErrorMessage(error));
       return;
     }
-    router.push("/play");
+    router.replace("/");
     router.refresh();
   }
 

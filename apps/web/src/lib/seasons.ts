@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@ygo/db";
+import { type Prisma, prisma } from "@ygo/db";
 import { PLACEMENT_MATCHES } from "@ygo/shared";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -74,6 +74,26 @@ export async function openRankedMatches() {
   return prisma.match.findMany({
     where: { ranked: true, status: { notIn: ["COMPLETED", "CANCELLED"] } },
     select: { id: true, status: true },
+  });
+}
+
+/**
+ * Effacement total du classement : tous les matchs classés (avec leurs journaux, chats, appels aux judges
+ * et variations de cote), toutes les saisons archivées, et les cotes et statistiques de tous les joueurs.
+ * Repart d'une saison 1. Les matchs non classés, les amis et les messages privés sont conservés.
+ * Les matchs classés en cours doivent avoir été annulés avant (fin propre des minuteurs et des salles).
+ */
+export async function wipeRanked() {
+  await prisma.$transaction((tx) => wipeRankedWith(tx));
+}
+
+/** Corps de `wipeRanked`, dans une transaction fournie (testé dans une transaction annulée). */
+export async function wipeRankedWith(tx: Prisma.TransactionClient) {
+  await tx.match.deleteMany({ where: { ranked: true } });
+  await tx.season.deleteMany({});
+  await tx.season.create({ data: { number: 1, startedAt: new Date() } });
+  await tx.user.updateMany({
+    data: { ...FRESH_RATING, matchesPlayed: 0, wins: 0, losses: 0, lastMatchAt: null, queueBanUntil: null },
   });
 }
 

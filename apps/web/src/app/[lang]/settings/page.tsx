@@ -7,7 +7,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { getT } from "@/i18n/server";
 import { requireUser } from "@/lib/session";
 import { USERNAME_CHANGE_COOLDOWN_DAYS } from "@/lib/username";
-import { PasswordForm, UsernameForm } from "./account-forms";
+import { AvatarForm, PasswordForm, UsernameForm } from "./account-forms";
 import { DeleteAccount } from "./delete-account";
 import { SpectatorToggle } from "./spectator-toggle";
 
@@ -31,16 +31,25 @@ async function Settings() {
   const user = await requireUser();
   await connection();
   const t = await getT();
-  const [{ allowSpectators, username, displayUsername, usernameChangedAt }, credentials] = await Promise.all([
+  const [{ allowSpectators, username, displayUsername, usernameChangedAt, image }, credentials] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: user.id },
-      select: { allowSpectators: true, username: true, displayUsername: true, usernameChangedAt: true },
+      select: { allowSpectators: true, username: true, displayUsername: true, usernameChangedAt: true, image: true },
     }),
     prisma.account.count({ where: { userId: user.id, providerId: "credential" } }),
   ]);
   const nextChange = usernameChangedAt && new Date(usernameChangedAt.getTime() + USERNAME_CHANGE_COOLDOWN_DAYS * 86_400_000);
   return (
     <>
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.avatar.title")}</CardTitle>
+        <CardDescription>{t("settings.avatar.text")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <AvatarForm image={image} name={displayUsername ?? username ?? "?"} />
+      </CardContent>
+    </Card>
     {username && (
       <Card>
         <CardHeader>

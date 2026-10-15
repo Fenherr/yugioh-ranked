@@ -38,13 +38,14 @@ Page « Jouer » : « Duel classé » ou « Duel non classé ». Le non classé 
 
 Interface en 8 langues : français (langue source), anglais, allemand, espagnol, italien, portugais, néerlandais et polonais. La langue suit celle du navigateur, puis le choix fait dans le pied de page ou les Réglages (cookie `locale`). Les adresses ne changent pas (`/play` dans toutes les langues) ; `/en/play` force une langue. Les pages légales restent en français (version qui fait foi), avec un avertissement traduit. L'administration et les messages système du chat (annonces des judges) restent en français.
 
-- Textes : `apps/web/src/i18n/messages/<langue>.ts`. Le français est la référence : TypeScript refuse une clé manquante ou en trop dans les autres langues, et `npm run test:i18n -w web` vérifie que chaque traduction garde les mêmes variables `{…}` et balises.
+- Textes : `apps/web/src/i18n/messages/<langue>.ts`. Le français est la référence : TypeScript refuse une clé manquante ou en trop dans les autres langues, et `npm run test:unit -w web` vérifie que chaque traduction garde les mêmes variables `{…}` et balises.
 - Ajouter un texte : la clé dans `fr.ts` puis dans les 7 autres fichiers ; `t("cle")` via `getT()` (Server Components), `getActionT()` (Server Actions) ou `useT()` (Client Components).
 
 ## Réglages du compte
 
 - **Pseudo** : modifiable une fois tous les 30 jours (les majuscules restent libres) ; l'ancien pseudo redevient disponible. L'API Better Auth ne permet plus de le changer (`immutableUsername`) : seul le choix initial (inscription, première connexion Discord / Google) et les Réglages le fixent.
 - **Mots interdits** : insultes et propos haineux (8 langues), usurpation de rôle (admin, modo, judge, officiel…) et Konami, détectés même déguisés (`c0nn4rd`, accents, lettres répétées). Liste intégrée dans `packages/shared/src/forbidden-words.ts`, complétée par l'admin (Administration → Mots interdits, avec un testeur de pseudo). Vérifiés à l'inscription, au choix et au changement de pseudo.
+- **Photo de profil** : PNG, JPEG, WebP ou GIF, recadrée en carré de 256 px et compressée dans le navigateur, stockée en base (table `avatar`) et servie par `/api/avatars/<id>` (adresse versionnée, mise en cache). L'admin peut retirer la photo d'un joueur (Administration → Joueurs).
 - **Mot de passe** : changement (ancien mot de passe demandé, autres appareils déconnectés) ; un compte Discord / Google peut en définir un.
 
 ## Amis
@@ -62,6 +63,7 @@ Bouton « Amis » dans l'en-tête (joueurs ayant choisi leur pseudo) : panneau l
 Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs à l'inscription (menu utilisateur → « Administration », ou `/admin`).
 
 - **Matchs et litiges** : litiges à trancher (victoire de l'un, défaite des deux, annulation) d'après le journal horodaté du match (PV, manches, déclarations…), avec alerte si le score saisi en jeu contredit la déclaration ; annulation d'un match bloqué.
+- **Effacement total** : « Effacer complètement le classement » (même carte, confirmation « TOUT EFFACER ») supprime aussi tous les matchs classés (historique, journaux, chats, appels, variations de cote) et les saisons archivées, puis repart de la saison 1. Matchs non classés, amis et messages privés conservés. Testé dans une transaction annulée (`apps/web/src/lib/seasons.test.ts`).
 - **Saisons** : « Terminer la saison et réinitialiser le classement » (en bas de l'administration, confirmation en tapant « NOUVELLE SAISON »). Le classement final est archivé (Classement → « Saison N », et « Saisons précédentes » sur les profils), toutes les cotes repartent à 1500 et les matchs de placement sont à refaire. Les matchs classés en cours sont annulés ; les litiges doivent être tranchés avant. L'historique des matchs est conservé.
 - **Joueurs** : recherche par pseudo ou email, suspension (1 j, 7 j, 30 j ou définitive, avec motif) et levée. Une suspension révoque les sessions, annule les matchs en cours et déconnecte le joueur du temps réel.
 

@@ -27,7 +27,7 @@ export function SocialButtons({ providers }: { providers: Providers }) {
           disabled={pending !== null}
           onClick={async () => {
             setPending(provider);
-            const { error } = await signIn.social({ provider, callbackURL: "/play" });
+            const { error } = await signIn.social({ provider, callbackURL: "/", newUserCallbackURL: "/onboarding" });
             if (error) {
               toast.error(authErrorMessage(error));
               setPending(null);

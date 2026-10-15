@@ -7,9 +7,10 @@ import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
 import { cancelMatch, disconnectUser, type Resolution, resolveMatch } from "@/lib/realtime-admin";
-import { endSeason, openRankedMatches } from "@/lib/seasons";
+import { removeAvatar } from "@/lib/avatars";
+import { endSeason, openRankedMatches, wipeRanked } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
-import { RESET_SEASON_CONFIRMATION } from "@/lib/site";
+import { RESET_SEASON_CONFIRMATION, WIPE_RANKED_CONFIRMATION } from "@/lib/site";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -143,4 +144,30 @@ export async function testUsernameAction(username: string): Promise<string | nul
   await requireAdmin();
   const extra = await prisma.forbiddenWord.findMany({ select: { word: true } });
   return findForbiddenWord(String(username ?? ""), extra.map((w) => w.word));
+}
+
+/**
+ * Effacement total du classement (irréversible) : matchs classés, saisons, cotes. Les matchs classés en
+ * cours, litiges compris, sont d'abord annulés pour arrêter proprement minuteurs et salles.
+ */
+export async function wipeRankedAction(confirmation: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (confirmation.trim().toUpperCase() !== WIPE_RANKED_CONFIRMATION) {
+    return { ok: false, message: `Tapez « ${WIPE_RANKED_CONFIRMATION} » pour confirmer.` };
+  }
+  for (const match of await openRankedMatches()) {
+    const result = await cancelMatch(match.id, admin.id);
+    if (!result.ok && result.error !== "WRONG_STATUS") return failure(result.error);
+  }
+  await wipeRanked();
+  refresh();
+  return { ok: true, message: "Classement entièrement effacé : la saison 1 recommence." };
+}
+
+/** Retire la photo de profil d'un joueur (photo inappropriée). */
+export async function removePlayerAvatarAction(userId: string): Promise<ActionResult> {
+  await requireAdmin();
+  await removeAvatar(userId);
+  refresh();
+  return { ok: true, message: "Photo de profil retirée." };
 }

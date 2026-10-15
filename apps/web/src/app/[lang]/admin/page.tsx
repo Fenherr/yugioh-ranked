@@ -8,7 +8,7 @@ import { getCurrentSeason } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton } from "./action-button";
 import { cancelMatchAction } from "./actions";
-import { ResetSeason } from "./reset-season";
+import { ResetSeason, WipeRanked } from "./reset-season";
 
 const STATUS_LABELS: Record<string, string> = {
   READY_CHECK: "Ready check",
@@ -121,8 +121,16 @@ function SeasonCard({ number, startedAt }: { number: number; startedAt: Date }) 
           sont annulés ; les litiges doivent être tranchés avant. L&apos;historique des matchs est conservé.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-6">
         <ResetSeason />
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <p className="text-sm text-muted-foreground">
+            Effacement total : supprime aussi tous les matchs classés (historique, journaux, chats, appels aux judges,
+            variations de cote) et les saisons archivées, puis repart de la saison 1. Les matchs non classés, les amis et
+            les messages privés sont conservés. Les matchs classés en cours, litiges compris, sont annulés. Irréversible.
+          </p>
+          <WipeRanked />
+        </div>
       </CardContent>
     </Card>
   );

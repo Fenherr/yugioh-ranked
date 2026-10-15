@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
+import { AVATAR_MAX_BYTES, detectImageType, removeAvatar, saveAvatar } from "@/lib/avatars";
 import { getActionT } from "@/i18n/server";
 import { isForbiddenUsername } from "@/lib/forbidden-words";
 import { cancelMatch, disconnectUser } from "@/lib/realtime-admin";
@@ -56,6 +57,30 @@ export async function changeUsernameAction(raw: string): Promise<Result> {
   return { ok: true, message: t("settings.username.changed", { name: wanted }) };
 }
 
+/** Nouvelle photo de profil (déjà recadrée en carré et compressée par le navigateur). */
+export async function uploadAvatarAction(form: FormData): Promise<Result> {
+  const user = await requireUser();
+  const t = await getActionT();
+  const file = form.get("avatar");
+  if (!(file instanceof File) || file.size === 0 || file.size > AVATAR_MAX_BYTES) {
+    return { ok: false, message: t("settings.avatar.tooBig") };
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = detectImageType(bytes);
+  if (!mimeType) return { ok: false, message: t("settings.avatar.invalid") };
+  await saveAvatar(user.id, bytes, mimeType);
+  refresh();
+  return { ok: true, message: t("settings.avatar.saved") };
+}
+
+export async function removeAvatarAction(): Promise<Result> {
+  const user = await requireUser();
+  const t = await getActionT();
+  await removeAvatar(user.id);
+  refresh();
+  return { ok: true, message: t("settings.avatar.removed") };
+}
+
 /** Ajout d'un mot de passe à un compte créé avec Discord ou Google. */
 export async function setPasswordAction(newPassword: string): Promise<Result> {
   await requireUser();
@@ -103,6 +128,7 @@ export async function deleteAccountAction(confirmation: string): Promise<{ ok: b
 
   await prisma.$transaction([
     prisma.chatMessage.deleteMany({ where: { authorId: user.id } }),
+    prisma.avatar.deleteMany({ where: { userId: user.id } }),
     prisma.directMessage.deleteMany({ where: { OR: [{ senderId: user.id }, { recipientId: user.id }] } }),
     prisma.friendship.deleteMany({ where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] } }),
     prisma.session.deleteMany({ where: { userId: user.id } }),
