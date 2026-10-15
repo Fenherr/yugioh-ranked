@@ -24,6 +24,10 @@ test("un membre regarde un duel en direct : vidéo, son, PV, chat privé, résul
   await viewer.page.goto("/watch");
   const row = viewer.page.getByRole("listitem").filter({ hasText: /testeur1\s+0 – 0\s+testeur2/ });
   await expect(row).toContainText("0/5");
+  // Cote moyenne de l'affiche et temps restant au chrono (50 minutes au départ).
+  await expect(row.getByLabel("Cote moyenne 1500")).toBeVisible();
+  await expect(row.getByLabel(/^Temps restant (49|50):\d\d$/)).toBeVisible();
+  await expect(row).toContainText("Classé ·");
   if (process.env.E2E_SCREENSHOTS) await viewer.page.screenshot({ path: "test-results/spectateur-liste.png" });
   await row.getByRole("link", { name: "Regarder" }).click();
   await viewer.page.waitForURL(/\/watch\//);

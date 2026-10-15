@@ -1,11 +1,12 @@
 "use client";
 
-import { type LiveMatchSummary, MAX_SPECTATORS } from "@ygo/shared";
-import { Eye, Loader2, Users } from "lucide-react";
+import { type LiveMatchSummary, MAX_SPECTATORS, PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
+import { Clock, Eye, Loader2, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { TierBadge } from "@/components/tier-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { useServerClock, useSocket } from "@/lib/realtime";
+import { formatCountdown, useServerClock, useSocket } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 10_000;
@@ -17,9 +18,12 @@ const STATUS: Record<string, string> = {
   AWAITING_CONFIRMATION: "Confirmation",
 };
 
+type Sort = "rating" | "time";
+
 export function WatchList() {
   const { socket, connected } = useSocket();
   const [matches, setMatches] = useState<LiveMatchSummary[] | null>(null);
+  const [sort, setSort] = useState<Sort>("rating");
   const now = useServerClock(0);
 
   useEffect(() => {
@@ -44,35 +48,84 @@ export function WatchList() {
     return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">Aucun match en direct pour l&apos;instant.</p>;
   }
 
+  // Temps restant au chrono ; les matchs pas encore commencés passent en dernier dans le tri par temps.
+  const remaining = (m: LiveMatchSummary) => (m.endsAt ? Math.max(0, new Date(m.endsAt).getTime() - now) : null);
+  const sorted =
+    sort === "rating"
+      ? matches
+      : [...matches].sort((a, b) => (remaining(a) ?? Infinity) - (remaining(b) ?? Infinity));
+
   return (
-    <ul className="flex flex-col gap-3">
-      {matches.map((match) => {
-        const elapsed = match.startedAt ? Math.max(0, Math.floor((now - new Date(match.startedAt).getTime()) / 60_000)) : null;
-        return (
-          <li key={match.id} className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">
-                {match.players[0].username} <span className="font-mono text-primary">{match.games[0]} – {match.games[1]}</span>{" "}
-                {match.players[1].username}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Cotes {match.players[0].rating} / {match.players[1].rating} · {STATUS[match.status] ?? match.status}
-                {elapsed !== null && ` · ${elapsed} min`}
-              </p>
-            </div>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Spectateurs">
-              <Users className="size-3.5" /> {match.spectators}/{MAX_SPECTATORS}
-            </span>
-            {match.full ? (
-              <span className="text-xs text-muted-foreground">Complet</span>
-            ) : (
-              <Link href={`/watch/${match.id}`} className={cn(buttonVariants({ size: "sm" }))}>
-                <Eye /> Regarder
-              </Link>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Trier par</span>
+        {(
+          [
+            ["rating", "Cote moyenne"],
+            ["time", "Temps restant"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setSort(value)}
+            aria-pressed={sort === value}
+            className={cn(
+              "rounded-full border px-3 py-1 transition-colors hover:bg-muted",
+              sort === value && "border-primary bg-primary/10 text-foreground",
             )}
-          </li>
-        );
-      })}
-    </ul>
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <ul className="flex flex-col gap-3" aria-label="Matchs en direct">
+        {sorted.map((match) => {
+          const left = remaining(match);
+          return (
+            <li key={match.id} className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
+              <div className="flex w-20 flex-col items-center" title="Cote moyenne des deux joueurs">
+                <span className="font-mono text-xl font-semibold tabular-nums" aria-label={`Cote moyenne ${match.averageRating}`}>
+                  {match.averageRating}
+                </span>
+                <TierBadge tier={tierFor(match.averageRating, PLACEMENT_MATCHES)} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">
+                  {match.players[0].username} <span className="font-mono text-primary">{match.games[0]} – {match.games[1]}</span>{" "}
+                  {match.players[1].username}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {match.ranked ? "Classé" : "Non classé"} · Cotes {match.players[0].rating} / {match.players[1].rating} ·{" "}
+                  {STATUS[match.status] ?? match.status}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "flex items-center gap-1 font-mono text-sm tabular-nums",
+                  left !== null && left < 5 * 60_000 ? "text-destructive" : "text-muted-foreground",
+                )}
+                title="Temps restant au chrono"
+                aria-label={left === null ? "Duel pas encore commencé" : `Temps restant ${formatCountdown(left)}`}
+              >
+                <Clock className="size-3.5" />
+                {left === null ? "—" : left === 0 ? "Temps écoulé" : formatCountdown(left)}
+              </span>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Spectateurs">
+                <Users className="size-3.5" /> {match.spectators}/{MAX_SPECTATORS}
+              </span>
+              {match.full ? (
+                <span className="text-xs text-muted-foreground">Complet</span>
+              ) : (
+                <Link href={`/watch/${match.id}`} className={cn(buttonVariants({ size: "sm" }))}>
+                  <Eye /> Regarder
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

@@ -277,7 +277,9 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
           select: {
             id: true,
             status: true,
+            ranked: true,
             startedAt: true,
+            endsAt: true,
             live: true,
             player1: { select: { username: true, displayUsername: true, rating: true } },
             player2: { select: { username: true, displayUsername: true, rating: true } },
@@ -291,15 +293,19 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
             return {
               id: m.id,
               status: m.status,
+              ranked: m.ranked,
               players: [player(m.player1), player(m.player2)] as [ReturnType<typeof player>, ReturnType<typeof player>],
+              averageRating: Math.round((m.player1.rating + m.player2.rating) / 2),
               games,
               startedAt: m.startedAt?.toISOString() ?? null,
+              endsAt: m.endsAt?.toISOString() ?? null,
               spectators: count,
               full: count >= MAX_SPECTATORS,
             };
           }),
         );
-        return { ok: true, data: summaries };
+        // Les affiches les plus relevées en premier.
+        return { ok: true, data: summaries.sort((a, b) => b.averageRating - a.averageRating) };
       }),
     );
 

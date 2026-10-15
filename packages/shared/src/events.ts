@@ -86,9 +86,14 @@ export type RoomRole = "player" | "judge" | "spectator";
 export type LiveMatchSummary = {
   id: string;
   status: MatchStatus;
+  ranked: boolean;
   players: [{ username: string; rating: number }, { username: string; rating: number }];
+  /** Cote moyenne des deux joueurs (arrondie). */
+  averageRating: number;
   games: [number, number];
   startedAt: string | null;
+  /** Fin du chrono de 50 min (temps additionnel compris), null avant le début du duel. */
+  endsAt: string | null;
   spectators: number;
   full: boolean;
 };

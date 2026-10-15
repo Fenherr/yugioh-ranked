@@ -63,6 +63,7 @@ Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre 
 
 Les membres connectés peuvent regarder les matchs en cours (lien « En direct » dans l'en-tête, `/watch`) : les deux terrains, le son des joueurs, les PV, les manches et le chrono.
 
+- **Liste** : cote moyenne de chaque affiche (avec son palier), temps restant au chrono, classé ou non ; tri par cote moyenne ou par temps restant. Les spectateurs n'ont ni micro ni chat : les joueurs ne les entendent pas.
 - **5 spectateurs au plus** par match : la vidéo passe en pair-à-pair, chaque joueur envoie une version allégée (≈ 0,5 Mb/s) à chaque spectateur. Les judges ne comptent pas dans cette limite et reçoivent la pleine qualité.
 - **Consentement** : Réglages → « Autoriser les spectateurs » (activé par défaut). Si l'un des deux joueurs refuse, le match n'apparaît pas et son adresse est refusée.
 - Le **chat des joueurs reste privé** (joueurs et judge uniquement) ; les joueurs voient combien de spectateurs les regardent.

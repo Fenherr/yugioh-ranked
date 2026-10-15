@@ -14,8 +14,9 @@ export default function WatchPage() {
           <Eye className="size-6 text-primary" /> Matchs en direct
         </h1>
         <p className="text-sm text-muted-foreground">
-          Regardez les duels en cours, terrains et voix des joueurs compris. Seuls les matchs dont les deux joueurs
-          acceptent les spectateurs apparaissent ici.
+          Regardez les duels en cours, terrains et voix des joueurs compris. En spectateur, vous n&apos;avez ni micro ni
+          chat : les joueurs ne vous entendent pas. Seuls les matchs dont les deux joueurs acceptent les spectateurs
+          apparaissent ici.
         </p>
       </div>
       <Suspense fallback={<div className="h-48 animate-pulse rounded-xl bg-muted" />}>
