@@ -52,6 +52,14 @@ Les membres connectés peuvent regarder les matchs en cours (lien « En direct �
 - **Consentement** : Réglages → « Autoriser les spectateurs » (activé par défaut). Si l'un des deux joueurs refuse, le match n'apparaît pas et son adresse est refusée.
 - Le **chat des joueurs reste privé** (joueurs et judge uniquement) ; les joueurs voient combien de spectateurs les regardent.
 
+## Pages légales et RGPD
+
+Pied de page : mentions légales (éditeur particulier anonyme, hébergeur Hostinger), conditions d'utilisation, politique de confidentialité et cookies. Les constantes (email de contact, âge minimum, hébergeur) sont dans `apps/web/src/lib/legal.ts`.
+
+- Inscription réservée aux 15 ans et plus, avec acceptation des CGU et de la politique de confidentialité.
+- Aucun bandeau cookies : seuls des cookies strictement nécessaires (session) sont utilisés, dispensés de consentement.
+- Réglages → « Supprimer mon compte » : email, pseudo, avatar, connexions et messages effacés ; les matchs passés restent sous « Joueur supprimé ».
+
 ## Jouer seul en local (adversaire fictif)
 
 Lancez une recherche de duel dans le navigateur, puis dans un autre terminal :
@@ -83,7 +91,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

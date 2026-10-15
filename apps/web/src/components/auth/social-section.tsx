@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { connection } from "next/server";
+import { MIN_AGE } from "@/lib/legal";
 import { getEnabledSocialProviders } from "@/lib/social";
 import { OrSeparator } from "./auth-card";
 import { SocialButtons } from "./social-buttons";
@@ -14,6 +16,17 @@ export async function SocialSection() {
   return (
     <>
       <SocialButtons providers={providers} />
+      <p className="text-center text-xs text-muted-foreground">
+        En continuant avec Discord ou Google, vous confirmez avoir {MIN_AGE} ans ou plus et acceptez les{" "}
+        <Link href="/cgu" className="text-primary hover:underline">
+          conditions d&apos;utilisation
+        </Link>{" "}
+        et la{" "}
+        <Link href="/confidentialite" className="text-primary hover:underline">
+          politique de confidentialité
+        </Link>
+        .
+      </p>
       <OrSeparator />
     </>
   );

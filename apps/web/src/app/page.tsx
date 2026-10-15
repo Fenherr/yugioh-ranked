@@ -6,7 +6,7 @@ const FEATURES = [
   {
     icon: Trophy,
     title: "Matchmaking classé",
-    text: "Le système vous trouve un adversaire de votre niveau. Votre cote évolue après chaque duel (Glicko-2).",
+    text: "Le système vous trouve un adversaire de votre niveau. Votre cote évolue après chaque duel.",
   },
   {
     icon: Video,

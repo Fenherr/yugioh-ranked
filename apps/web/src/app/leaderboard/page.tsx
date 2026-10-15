@@ -21,7 +21,7 @@ export default function LeaderboardPage({ searchParams }: PageProps<"/leaderboar
           <Trophy className="size-6 text-primary" /> Classement
         </h1>
         <p className="text-sm text-muted-foreground">
-          Cote Glicko-2. Les joueurs apparaissent après leurs {PLACEMENT_MATCHES} matchs de placement.
+          Les joueurs apparaissent après leurs {PLACEMENT_MATCHES} matchs de placement.
         </p>
       </div>
       <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-muted" />}>

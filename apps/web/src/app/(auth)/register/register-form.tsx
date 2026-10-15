@@ -1,6 +1,7 @@
 "use client";
 
 import { MailCheck } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { FormError } from "@/components/auth/auth-card";
 import { Field } from "@/components/auth/field";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { authClient, signUp } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useUsernameCheck } from "@/lib/use-username-check";
+import { MIN_AGE } from "@/lib/legal";
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
 
 export function RegisterForm() {
@@ -97,6 +99,20 @@ export function RegisterForm() {
         required
         error={passwordError}
       />
+      <label className="flex items-start gap-2 text-sm text-muted-foreground">
+        <input type="checkbox" name="terms" required className="mt-0.5 size-4 accent-primary" />
+        <span>
+          J&apos;ai {MIN_AGE} ans ou plus et j&apos;accepte les{" "}
+          <Link href="/cgu" target="_blank" className="text-primary hover:underline">
+            conditions d&apos;utilisation
+          </Link>{" "}
+          et la{" "}
+          <Link href="/confidentialite" target="_blank" className="text-primary hover:underline">
+            politique de confidentialité
+          </Link>
+          .
+        </span>
+      </label>
       <FormError message={error} />
       <Button type="submit" size="lg" disabled={pending}>
         {pending ? "Création…" : "Créer mon compte"}

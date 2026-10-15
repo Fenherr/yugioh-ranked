@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/session";
+import { DeleteAccount } from "./delete-account";
 import { SpectatorToggle } from "./spectator-toggle";
 
 export const metadata: Metadata = { title: "Réglages" };
@@ -20,8 +21,12 @@ export default function SettingsPage() {
 
 async function Settings() {
   const user = await requireUser();
-  const { allowSpectators } = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { allowSpectators: true } });
+  const { allowSpectators, username } = await prisma.user.findUniqueOrThrow({
+    where: { id: user.id },
+    select: { allowSpectators: true, username: true },
+  });
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>Spectateurs</CardTitle>
@@ -34,5 +39,19 @@ async function Settings() {
         <SpectatorToggle initial={allowSpectators} />
       </CardContent>
     </Card>
+    <Card className="border-destructive/40">
+      <CardHeader>
+        <CardTitle>Supprimer mon compte</CardTitle>
+        <CardDescription>
+          Votre email, votre pseudo, vos connexions et vos messages de chat seront effacés immédiatement et
+          définitivement. Vos matchs passés resteront dans l&apos;historique de vos adversaires sous « Joueur supprimé ».
+          Vos matchs en cours seront annulés.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DeleteAccount username={username ?? ""} />
+      </CardContent>
+    </Card>
+    </>
   );
 }
