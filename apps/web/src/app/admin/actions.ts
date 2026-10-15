@@ -6,7 +6,9 @@ import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
 import { cancelMatch, disconnectUser, type Resolution, resolveMatch } from "@/lib/realtime-admin";
+import { endSeason, openRankedMatches } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
+import { RESET_SEASON_CONFIRMATION } from "@/lib/site";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -80,4 +82,27 @@ export async function unbanPlayerAction(userId: string): Promise<ActionResult> {
   await auth.api.unbanUser({ body: { userId }, headers: await headers() });
   refresh();
   return { ok: true, message: "Suspension levée." };
+}
+
+/**
+ * Fin de saison : classement archivé, cotes et statistiques remises à zéro.
+ * Les litiges classés doivent être tranchés avant ; les matchs classés en cours sont annulés.
+ */
+export async function resetSeasonAction(confirmation: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (confirmation.trim().toUpperCase() !== RESET_SEASON_CONFIRMATION) {
+    return { ok: false, message: `Tapez « ${RESET_SEASON_CONFIRMATION} » pour confirmer.` };
+  }
+  const open = await openRankedMatches();
+  const disputes = open.filter((m) => m.status === "DISPUTED").length;
+  if (disputes > 0) {
+    return { ok: false, message: `Tranchez d'abord ${disputes > 1 ? `les ${disputes} litiges` : "le litige"} en cours.` };
+  }
+  for (const match of open) {
+    const result = await cancelMatch(match.id, admin.id);
+    if (!result.ok && result.error !== "WRONG_STATUS") return failure(result.error);
+  }
+  const next = await endSeason();
+  refresh();
+  return { ok: true, message: `Saison ${next - 1} terminée : la saison ${next} commence.` };
 }

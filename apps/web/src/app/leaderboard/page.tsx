@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { TierBadge } from "@/components/tier-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
+import { getCurrentSeason, getPastSeasons, getSeasonStandings } from "@/lib/seasons";
 import { getSession } from "@/lib/session";
 import { getLeaderboard, getRank, parsePage, parseTier } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -33,8 +34,34 @@ export default function LeaderboardPage({ searchParams }: PageProps<"/leaderboar
 
 async function Leaderboard({ searchParams }: { searchParams: PageProps<"/leaderboard">["searchParams"] }) {
   const params = await searchParams;
-  const tier = parseTier(params.tier);
   const page = parsePage(params.page);
+  const [current, past] = await Promise.all([getCurrentSeason(), getPastSeasons()]);
+  const requested = Number.parseInt(String(params.saison ?? ""), 10);
+  const archived = past.some((s) => s.number === requested) ? requested : null;
+
+  const seasons = (
+    <nav aria-label="Saisons" className="flex flex-wrap items-center gap-2 text-sm">
+      <FilterLink href="/leaderboard" active={archived === null}>
+        Saison {current.number} (en cours)
+      </FilterLink>
+      {past.map((s) => (
+        <FilterLink key={s.number} href={`/leaderboard?saison=${s.number}`} active={archived === s.number}>
+          Saison {s.number}
+        </FilterLink>
+      ))}
+    </nav>
+  );
+
+  if (archived !== null) {
+    return (
+      <>
+        {seasons}
+        <ArchivedSeason number={archived} page={page} />
+      </>
+    );
+  }
+
+  const tier = parseTier(params.tier);
   const [{ rows, pages, total }, session] = await Promise.all([getLeaderboard(page, tier), getSession()]);
 
   const href = (next: { tier?: TierName | null; page?: number }) => {
@@ -48,6 +75,7 @@ async function Leaderboard({ searchParams }: { searchParams: PageProps<"/leaderb
 
   return (
     <>
+      {seasons}
       {session?.user.username && <MyPosition userId={session.user.id} username={session.user.username} />}
 
       <nav aria-label="Filtrer par palier" className="flex flex-wrap gap-2">
@@ -130,6 +158,85 @@ async function Leaderboard({ searchParams }: { searchParams: PageProps<"/leaderb
             )}
             {page < pages && (
               <Link href={href({ page: page + 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Suivant
+              </Link>
+            )}
+          </div>
+        </nav>
+      )}
+    </>
+  );
+}
+
+async function ArchivedSeason({ number, page }: { number: number; page: number }) {
+  const data = await getSeasonStandings(number, page);
+  if (!data) return null;
+  const { season, rows, pages, total } = data;
+  const day = (date: Date) => date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const href = (p: number) => (p > 1 ? `/leaderboard?saison=${number}&page=${p}` : `/leaderboard?saison=${number}`);
+
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        Classement final de la saison {number}, du {day(season.startedAt)} au {day(season.endedAt!)}.
+      </p>
+      {rows.length === 0 ? (
+        <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">Aucun joueur classé lors de cette saison.</p>
+      ) : (
+        <div className="overflow-hidden rounded-xl border">
+          <table className="w-full text-sm" aria-label={`Classement final de la saison ${number}`}>
+            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="w-14 px-3 py-2 text-right">
+                  #
+                </th>
+                <th scope="col" className="px-3 py-2">
+                  Joueur
+                </th>
+                <th scope="col" className="px-3 py-2 text-right">
+                  Cote finale
+                </th>
+                <th scope="col" className="px-3 py-2 text-right max-sm:hidden">
+                  V / D
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={`${row.rank}-${index}`} className="border-t">
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{row.rank}</td>
+                  <td className="px-3 py-2">
+                    {row.username ? (
+                      <Link href={`/profile/${row.username}`} className="font-medium hover:underline">
+                        {row.displayName}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">{row.displayName}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{row.rating}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground max-sm:hidden">
+                    {row.wins} / {row.losses}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {pages > 1 && (
+        <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">
+            Page {page} / {pages} · {total} joueurs
+          </span>
+          <div className="flex gap-2">
+            {page > 1 && (
+              <Link href={href(page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Précédent
+              </Link>
+            )}
+            {page < pages && (
+              <Link href={href(page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 Suivant
               </Link>
             )}

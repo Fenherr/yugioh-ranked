@@ -4,9 +4,11 @@ import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAdminOverview, playerName } from "@/lib/admin";
+import { getCurrentSeason } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton } from "./action-button";
 import { cancelMatchAction } from "./actions";
+import { ResetSeason } from "./reset-season";
 
 const STATUS_LABELS: Record<string, string> = {
   READY_CHECK: "Ready check",
@@ -28,7 +30,7 @@ export default function AdminPage() {
 
 async function Overview() {
   await requireAdmin();
-  const { disputes, active, players, matchesToday } = await getAdminOverview();
+  const [{ disputes, active, players, matchesToday }, season] = await Promise.all([getAdminOverview(), getCurrentSeason()]);
 
   return (
     <>
@@ -101,7 +103,28 @@ async function Overview() {
           )}
         </CardContent>
       </Card>
+
+      <SeasonCard number={season.number} startedAt={season.startedAt} />
     </>
+  );
+}
+
+function SeasonCard({ number, startedAt }: { number: number; startedAt: Date }) {
+  return (
+    <Card className="border-destructive/30">
+      <CardHeader>
+        <CardTitle>Saison {number}</CardTitle>
+        <CardDescription>
+          Commencée le {startedAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}. Terminer
+          la saison archive le classement final (consultable dans Classement et sur les profils), remet toutes les cotes à
+          1500, les victoires et défaites à zéro, et les matchs de placement sont à refaire. Les matchs classés en cours
+          sont annulés ; les litiges doivent être tranchés avant. L&apos;historique des matchs est conservé.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ResetSeason />
+      </CardContent>
+    </Card>
   );
 }
 

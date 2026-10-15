@@ -155,10 +155,10 @@ export async function getDiceStats(userId: string): Promise<DiceStats> {
 
 export type RatingPoint = { date: string; rating: number; delta: number; opponent: string; result: MatchResult };
 
-/** Évolution de la cote : un point par match classé (le premier point est la cote de départ). */
-export async function getRatingHistory(userId: string): Promise<RatingPoint[]> {
+/** Évolution de la cote : un point par match classé depuis `since` (début de saison). */
+export async function getRatingHistory(userId: string, since?: Date): Promise<RatingPoint[]> {
   const changes = await prisma.ratingChange.findMany({
-    where: { userId },
+    where: { userId, ...(since && { createdAt: { gte: since } }) },
     orderBy: { createdAt: "asc" },
     select: {
       createdAt: true,

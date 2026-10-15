@@ -54,6 +54,7 @@ model User {
   friendRequestsReceived Friendship[]    @relation("friendAddressee")
   directMessagesSent     DirectMessage[] @relation("dmSender")
   directMessagesReceived DirectMessage[] @relation("dmRecipient")
+  seasonStandings        SeasonStanding[]
 
   @@index([rating])
   @@map("user")
@@ -278,4 +279,35 @@ model DirectMessage {
   @@index([senderId, recipientId, createdAt])
   @@index([recipientId, readAt])
   @@map("direct_message")
+}
+
+// ─── Saisons ───────────────────────────────────────────────────────────
+
+// Une saison en cours (endedAt null). Terminer une saison archive le classement et remet les cotes à zéro.
+model Season {
+  number    Int              @id
+  startedAt DateTime         @default(now())
+  endedAt   DateTime?
+  standings SeasonStanding[]
+
+  @@map("season")
+}
+
+// Classement final d'une saison terminée (joueurs classés uniquement).
+model SeasonStanding {
+  id            String @id @default(cuid())
+  seasonNumber  Int
+  season        Season @relation(fields: [seasonNumber], references: [number], onDelete: Cascade)
+  userId        String
+  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rank          Int
+  rating        Float
+  matchesPlayed Int
+  wins          Int
+  losses        Int
+
+  @@unique([seasonNumber, userId])
+  @@index([seasonNumber, rank])
+  @@index([userId])
+  @@map("season_standing")
 }

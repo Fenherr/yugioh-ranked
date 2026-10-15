@@ -1,4 +1,4 @@
-import { PLACEMENT_MATCHES } from "@ygo/shared";
+import { PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
 import { Dices } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,6 +20,7 @@ import {
   parsePage,
   type Profile,
 } from "@/lib/stats";
+import { getCurrentSeason, getSeasonHistory } from "@/lib/seasons";
 import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/profile/[username]">;
@@ -46,10 +47,12 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
   if (!profile) notFound();
 
   const page = parsePage(query.page);
-  const [dice, ratingHistory, history] = await Promise.all([
+  const season = await getCurrentSeason();
+  const [dice, ratingHistory, history, pastSeasons] = await Promise.all([
     getDiceStats(profile.id),
-    getRatingHistory(profile.id),
+    getRatingHistory(profile.id, season.startedAt),
     getMatchHistory(profile.id, page),
+    getSeasonHistory(profile.id),
   ]);
 
   const chartPoints: ChartPoint[] =
@@ -62,25 +65,57 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
 
   return (
     <>
-      <ProfileHeader profile={profile} />
+      <ProfileHeader profile={profile} season={season.number} />
       <StatsGrid profile={profile} dice={dice} />
 
       <Card>
         <CardHeader>
           <CardTitle>Évolution de la cote</CardTitle>
-          <CardDescription>Un point par match classé. Survolez la courbe ou utilisez les flèches du clavier.</CardDescription>
+          <CardDescription>
+            Un point par match classé de la saison {season.number}. Survolez la courbe ou utilisez les flèches du clavier.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <RatingChart points={chartPoints} />
         </CardContent>
       </Card>
 
+      {pastSeasons.length > 0 && <PastSeasons seasons={pastSeasons} />}
+
       <MatchHistory entries={history.entries} page={page} pages={history.pages} username={profile.username} />
     </>
   );
 }
 
-function ProfileHeader({ profile }: { profile: Profile }) {
+function PastSeasons({ seasons }: { seasons: Awaited<ReturnType<typeof getSeasonHistory>> }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Saisons précédentes</CardTitle>
+        <CardDescription>Classement final de chaque saison terminée.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y text-sm" aria-label="Saisons précédentes">
+          {seasons.map((s) => (
+            <li key={s.seasonNumber} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+              <Link href={`/leaderboard?saison=${s.seasonNumber}`} className="font-medium hover:underline">
+                Saison {s.seasonNumber}
+              </Link>
+              <span className="font-mono tabular-nums">#{s.rank}</span>
+              <TierBadge tier={tierFor(s.rating, s.wins + s.losses)} />
+              <span className="ml-auto font-mono tabular-nums">{s.rating}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {s.wins} V / {s.losses} D
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ProfileHeader({ profile, season }: { profile: Profile; season: number }) {
   return (
     <Card>
       <CardContent className="flex flex-wrap items-center gap-4">
@@ -95,8 +130,8 @@ function ProfileHeader({ profile }: { profile: Profile }) {
           </h1>
           <p className="text-sm text-muted-foreground">
             {profile.rank
-              ? `#${profile.rank} au classement`
-              : `En placement : ${profile.matchesPlayed}/${PLACEMENT_MATCHES} matchs`}{" "}
+              ? `#${profile.rank} au classement de la saison ${season}`
+              : `En placement (saison ${season}) : ${profile.matchesPlayed}/${PLACEMENT_MATCHES} matchs`}{" "}
             · Inscrit en {profile.createdAt.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
           </p>
           {profile.suspended && <p className="text-sm text-destructive">Compte suspendu</p>}

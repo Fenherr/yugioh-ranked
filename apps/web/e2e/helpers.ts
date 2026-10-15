@@ -145,6 +145,40 @@ export async function makeFriends(a: TestAccount, b: TestAccount) {
   });
 }
 
+type LadderSnapshot = { season: number; users: string };
+
+/**
+ * Sauvegarde le classement (cotes, statistiques, saison en cours) avant un test de fin de saison,
+ * pour remettre la base de développement en l'état ensuite. Les litiges ouverts sont annulés
+ * (ils empêcheraient de terminer la saison).
+ */
+export async function snapshotLadder(): Promise<LadderSnapshot> {
+  return withDb(async (db) => {
+    await db.query(`UPDATE match SET status = 'CANCELLED', "cancelReason" = 'ADMIN', "finishedAt" = now() WHERE status = 'DISPUTED'`);
+    const season = await db.query<{ number: number }>(`SELECT max(number) AS number FROM season`);
+    const users = await db.query<{ json: string }>(
+      `SELECT json_agg(json_build_object('id', id, 'rating', rating, 'rd', "ratingDeviation", 'vol', volatility,
+         'played', "matchesPlayed", 'wins', wins, 'losses', losses, 'last', "lastMatchAt"))::text AS json FROM "user"`,
+    );
+    return { season: season.rows[0].number, users: users.rows[0].json };
+  });
+}
+
+export async function restoreLadder(snapshot: LadderSnapshot) {
+  await withDb(async (db) => {
+    await db.query(`DELETE FROM season WHERE number > $1`, [snapshot.season]);
+    await db.query(`DELETE FROM season_standing WHERE "seasonNumber" = $1`, [snapshot.season]);
+    await db.query(`UPDATE season SET "endedAt" = NULL WHERE number = $1`, [snapshot.season]);
+    await db.query(
+      `UPDATE "user" u SET rating = s.rating, "ratingDeviation" = s.rd, volatility = s.vol, "matchesPlayed" = s.played,
+         wins = s.wins, losses = s.losses, "lastMatchAt" = s.last
+       FROM json_to_recordset($1::json) AS s(id text, rating float8, rd float8, vol float8, played int, wins int, losses int, last timestamp)
+       WHERE u.id = s.id`,
+      [snapshot.users],
+    );
+  });
+}
+
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
 export async function matchDuelists(browser: Browser, baseURL: string, { ranked = true } = {}): Promise<Duelists> {
   await resetTestPlayers(baseURL);

@@ -45,6 +45,7 @@ Bouton « Amis » dans l'en-tête (joueurs ayant choisi leur pseudo) : panneau l
 Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs à l'inscription (menu utilisateur → « Administration », ou `/admin`).
 
 - **Matchs et litiges** : litiges à trancher (victoire de l'un, défaite des deux, annulation) d'après le journal horodaté du match (PV, manches, déclarations…), avec alerte si le score saisi en jeu contredit la déclaration ; annulation d'un match bloqué.
+- **Saisons** : « Terminer la saison et réinitialiser le classement » (en bas de l'administration, confirmation en tapant « NOUVELLE SAISON »). Le classement final est archivé (Classement → « Saison N », et « Saisons précédentes » sur les profils), toutes les cotes repartent à 1500 et les matchs de placement sont à refaire. Les matchs classés en cours sont annulés ; les litiges doivent être tranchés avant. L'historique des matchs est conservé.
 - **Joueurs** : recherche par pseudo ou email, suspension (1 j, 7 j, 30 j ou définitive, avec motif) et levée. Une suspension révoque les sessions, annule les matchs en cours et déconnecte le joueur du temps réel.
 
 Les décisions passent par l'API interne du serveur temps réel (`INTERNAL_API_SECRET`, partagé entre les deux applications) pour que les cotes et la diffusion aux joueurs suivent exactement le même chemin qu'un match normal.
@@ -105,7 +106,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, duel non classé, amis (trois navigateurs : demande, présence, messages, défi, regarder) |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, duel non classé, fin de saison (classement sauvegardé puis restauré), amis (trois navigateurs : demande, présence, messages, défi, regarder) |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.
