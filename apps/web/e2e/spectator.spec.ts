@@ -24,6 +24,7 @@ test("un membre regarde un duel en direct : vidéo, son, PV, chat privé, résul
   await viewer.page.goto("/watch");
   const row = viewer.page.getByRole("listitem").filter({ hasText: /testeur1\s+0 – 0\s+testeur2/ });
   await expect(row).toContainText("0/5");
+  if (process.env.E2E_SCREENSHOTS) await viewer.page.screenshot({ path: "test-results/spectateur-liste.png" });
   await row.getByRole("link", { name: "Regarder" }).click();
   await viewer.page.waitForURL(/\/watch\//);
 
@@ -35,7 +36,12 @@ test("un membre regarde un duel en direct : vidéo, son, PV, chat privé, résul
       { playing: true, audio: true },
     ]);
   for (const page of [p1, p2]) await expect(page.getByText("1 spectateur")).toBeVisible();
-  await expect(viewer.page.getByTitle("Spectateurs")).toContainText("1/5");
+  await expect(viewer.page.getByTitle("Spectateurs").filter({ visible: true })).toContainText("1/5");
+
+  if (process.env.E2E_SCREENSHOTS) {
+    await viewer.page.setViewportSize({ width: 1440, height: 900 });
+    await viewer.page.screenshot({ path: "test-results/spectateur-salle.png" });
+  }
 
   // Les PV se mettent à jour en direct.
   await p1.getByLabel("Montant de PV").fill("1500");

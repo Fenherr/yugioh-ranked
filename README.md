@@ -44,6 +44,14 @@ Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre 
 - **Salle d'arbitrage** : le judge voit les deux terrains en direct (sans caméra ni micro de son côté), les PV et les manches, et dispose d'outils : temps additionnel (+1, +3, +5 min, 15 min au plus par match), correction des PV et des manches, perte de manche, décision sur le match (avec mise à jour des cotes), clôture de l'appel.
 - Seul le judge qui a pris l'appel (ou un administrateur) peut agir ; les autres judges peuvent observer. Chaque action est annoncée dans le chat et tracée dans le journal du match (visible dans l'administration, avec la transcription du chat).
 
+## Spectateurs
+
+Les membres connectés peuvent regarder les matchs en cours (lien « En direct » dans l'en-tête, `/watch`) : les deux terrains, le son des joueurs, les PV, les manches et le chrono.
+
+- **5 spectateurs au plus** par match : la vidéo passe en pair-à-pair, chaque joueur envoie une version allégée (≈ 0,5 Mb/s) à chaque spectateur. Les judges ne comptent pas dans cette limite et reçoivent la pleine qualité.
+- **Consentement** : Réglages → « Autoriser les spectateurs » (activé par défaut). Si l'un des deux joueurs refuse, le match n'apparaît pas et son adresse est refusée.
+- Le **chat des joueurs reste privé** (joueurs et judge uniquement) ; les joueurs voient combien de spectateurs les regardent.
+
 ## Jouer seul en local (adversaire fictif)
 
 Lancez une recherche de duel dans le navigateur, puis dans un autre terminal :
@@ -75,7 +83,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs) |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

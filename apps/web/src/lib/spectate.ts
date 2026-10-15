@@ -45,13 +45,20 @@ export function useSpectatorUplink({
   // viewerId → session (incrémentée à chaque arrivée pour repartir d'une connexion neuve) et rôle
   const [viewers, setViewers] = useState<Record<string, Viewer>>({});
   const iceServers = useIceServers(socket, connected, enabled);
-  const peers = useRef(new Map<string, { pc: RTCPeerConnection; session: number }>());
+  // `tag` : identifiant de la connexion, joint à chaque signal ; le spectateur le renvoie dans ses réponses.
+  const peers = useRef(new Map<string, { pc: RTCPeerConnection; session: number; tag: string }>());
+  const presentRef = useRef(new Set<string>());
   const streamRef = useRef(localStream);
 
   useEffect(() => {
     const onPeer = (p: PeerPayload) => {
       if (p.matchId !== matchId || p.role === "player") return;
       const role = p.role;
+      // Une annonce de présence en double ne doit pas recréer une connexion en cours de négociation.
+      const wasPresent = presentRef.current.has(p.userId);
+      if (p.present) presentRef.current.add(p.userId);
+      else presentRef.current.delete(p.userId);
+      if (p.present === wasPresent) return;
       setViewers((current) => {
         const next = { ...current };
         if (p.present) next[p.userId] = { session: (current[p.userId]?.session ?? 0) + 1, role };
@@ -62,14 +69,18 @@ export function useSpectatorUplink({
     const onSignal = ({ matchId: id, from, signal, channel }: SignalPayload) => {
       if (id !== matchId || channel !== "spectate") return;
       const peer = peers.current.get(from);
-      if (!peer) return;
+      // Signal d'une ancienne connexion (le spectateur répond à une offre périmée) : ignoré.
+      if (!peer || !("session" in signal) || signal.session !== peer.tag) return;
       if (signal.kind === "description" && signal.description.type === "answer") {
         peer.pc.setRemoteDescription(signal.description).catch((e) => console.warn("Réponse du judge ignorée", e));
       } else if (signal.kind === "candidate" && peer.pc.remoteDescription) {
         peer.pc.addIceCandidate(signal.candidate ?? undefined).catch(() => {});
       }
     };
-    const onDisconnect = () => setViewers({});
+    const onDisconnect = () => {
+      presentRef.current.clear();
+      setViewers({});
+    };
     socket.on("rtc:peer", onPeer);
     socket.on("rtc:signal", onSignal);
     socket.on("disconnect", onDisconnect);
@@ -95,8 +106,10 @@ export function useSpectatorUplink({
       void iceServers.then(async (servers) => {
         if (viewers[viewerId]?.session !== session || peers.current.has(viewerId) || !streamRef.current) return;
         const pc = new RTCPeerConnection({ iceServers: servers });
-        peers.current.set(viewerId, { pc, session });
-        const send = (signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal, channel: "spectate", to: viewerId });
+        const tag = crypto.randomUUID();
+        peers.current.set(viewerId, { pc, session, tag });
+        const send = (signal: RtcSignal) =>
+          socket.emit("rtc:signal", { matchId, signal: { ...signal, session: tag } as RtcSignal, channel: "spectate", to: viewerId });
         for (const track of streamRef.current.getTracks()) {
           // Spectateurs : vidéo allégée (débit plafonné, résolution réduite) ; judges : pleine qualité.
           const lighter = role === "spectator" && track.kind === "video";
@@ -154,6 +167,8 @@ export function useSpectatorFeeds({
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const iceServers = useIceServers(socket, connected, enabled);
   const peers = useRef(new Map<string, RTCPeerConnection>());
+  // Session de la connexion en cours avec chaque joueur (renvoyée dans les réponses et les candidats).
+  const sessions = useRef(new Map<string, string>());
   // Traitement des signaux d'un même joueur dans l'ordre d'arrivée.
   const queues = useRef(new Map<string, Promise<void>>());
 
@@ -171,12 +186,15 @@ export function useSpectatorFeeds({
     };
 
     const process = async (from: string, signal: RtcSignal) => {
+      const session = "session" in signal ? signal.session : undefined;
       if (signal.kind === "description" && signal.description.type === "offer") {
         // Chaque offre d'un joueur ouvre une nouvelle session (il a recréé sa connexion).
         drop(from);
         const pc = new RTCPeerConnection({ iceServers: await iceServers });
         current.set(from, pc);
-        const send = (s: RtcSignal) => socket.emit("rtc:signal", { matchId, signal: s, channel: "spectate", to: from });
+        if (session) sessions.current.set(from, session);
+        const send = (s: RtcSignal) =>
+          socket.emit("rtc:signal", { matchId, signal: { ...s, session } as RtcSignal, channel: "spectate", to: from });
         pc.onicecandidate = ({ candidate }) => send({ kind: "candidate", candidate: candidate?.toJSON() ?? null });
         pc.ontrack = ({ streams: [stream], track }) =>
           setStreams((all) => ({ ...all, [from]: stream ?? new MediaStream([track]) }));
@@ -184,6 +202,8 @@ export function useSpectatorFeeds({
         await pc.setLocalDescription();
         send({ kind: "description", description: pc.localDescription!.toJSON() });
       } else if (signal.kind === "candidate") {
+        // Candidat d'une session précédente : ignoré.
+        if (session !== sessions.current.get(from)) return;
         const pc = current.get(from);
         if (pc?.remoteDescription) await pc.addIceCandidate(signal.candidate ?? undefined);
       }

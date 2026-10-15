@@ -116,8 +116,9 @@ export type RtcCandidate = {
   usernameFragment?: string | null;
 };
 export type RtcSignal =
-  | { kind: "description"; description: RtcDescription }
-  | { kind: "candidate"; candidate: RtcCandidate | null }
+  // `session` (vidéo vers un judge / spectateur) : identifie la connexion, pour ignorer les signaux d'une ancienne session.
+  | { kind: "description"; description: RtcDescription; session?: string }
+  | { kind: "candidate"; candidate: RtcCandidate | null; session?: string }
   /** État des médias de l'émetteur, affiché chez l'adversaire. */
   | { kind: "media"; micMuted: boolean; cameraOn: boolean }
   /** Demande à l'autre pair de repartir d'une connexion neuve (échec durable). */
