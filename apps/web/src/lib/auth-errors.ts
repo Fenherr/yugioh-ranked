@@ -1,28 +1,36 @@
-const MESSAGES: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: "Email ou mot de passe incorrect.",
-  INVALID_USERNAME_OR_PASSWORD: "Pseudo ou mot de passe incorrect.",
-  EMAIL_NOT_VERIFIED: "Votre adresse email n'est pas encore confirmée.",
-  USER_ALREADY_EXISTS: "Un compte existe déjà avec cet email.",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Un compte existe déjà avec cet email.",
-  USERNAME_IS_ALREADY_TAKEN: "Ce pseudo est déjà pris.",
-  USERNAME_TOO_SHORT: "Pseudo trop court.",
-  USERNAME_TOO_LONG: "Pseudo trop long.",
-  INVALID_USERNAME: "Pseudo invalide ou contenant un mot interdit.",
-  INVALID_DISPLAY_USERNAME: "Pseudo invalide.",
-  USERNAME_IS_IMMUTABLE: "Le pseudo se change depuis les Réglages.",
-  INVALID_PASSWORD: "Mot de passe actuel incorrect.",
-  CREDENTIAL_ACCOUNT_NOT_FOUND: "Ce compte n'a pas de mot de passe (connexion Discord ou Google).",
-  PASSWORD_TOO_SHORT: "Mot de passe trop court (8 caractères minimum).",
-  PASSWORD_TOO_LONG: "Mot de passe trop long.",
-  INVALID_EMAIL: "Adresse email invalide.",
-  INVALID_TOKEN: "Ce lien est invalide ou a expiré.",
-  TOKEN_EXPIRED: "Ce lien a expiré.",
-  BANNED_USER: "Ce compte a été suspendu.",
-};
+import { translator } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages/fr";
 
+/** Message traduit d'une erreur Better Auth (dans un gestionnaire d'événement côté client). */
 export function authErrorMessage(error: { code?: string; message?: string; status?: number } | null | undefined) {
-  if (!error) return "Une erreur est survenue.";
-  if (error.code && MESSAGES[error.code]) return MESSAGES[error.code];
-  if (error.status === 429) return "Trop de tentatives, réessayez dans un instant.";
-  return "Une erreur est survenue. Réessayez.";
+  const t = translator();
+  if (!error) return t("authErrors.UNKNOWN");
+  if (error.code && error.code in AUTH_CODES) return t(`authErrors.${error.code as keyof Messages["authErrors"]}`);
+  if (error.status === 429) return t("authErrors.TOO_MANY");
+  return t("authErrors.RETRY");
 }
+
+const AUTH_CODES: Record<keyof Messages["authErrors"], true> = {
+  INVALID_EMAIL_OR_PASSWORD: true,
+  INVALID_USERNAME_OR_PASSWORD: true,
+  EMAIL_NOT_VERIFIED: true,
+  USER_ALREADY_EXISTS: true,
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: true,
+  USERNAME_IS_ALREADY_TAKEN: true,
+  USERNAME_TOO_SHORT: true,
+  USERNAME_TOO_LONG: true,
+  INVALID_USERNAME: true,
+  INVALID_DISPLAY_USERNAME: true,
+  USERNAME_IS_IMMUTABLE: true,
+  INVALID_PASSWORD: true,
+  CREDENTIAL_ACCOUNT_NOT_FOUND: true,
+  PASSWORD_TOO_SHORT: true,
+  PASSWORD_TOO_LONG: true,
+  INVALID_EMAIL: true,
+  INVALID_TOKEN: true,
+  TOKEN_EXPIRED: true,
+  BANNED_USER: true,
+  UNKNOWN: true,
+  TOO_MANY: true,
+  RETRY: true,
+};

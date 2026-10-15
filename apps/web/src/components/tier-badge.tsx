@@ -1,4 +1,7 @@
+"use client";
+
 import type { TierName } from "@ygo/shared";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 // La pastille porte la couleur du palier ; le texte reste neutre.
@@ -13,6 +16,7 @@ const TIER_DOT: Record<TierName, string> = {
 };
 
 export function TierBadge({ tier, className }: { tier: TierName; className?: string }) {
+  const t = useT();
   return (
     <span
       className={cn(
@@ -21,7 +25,7 @@ export function TierBadge({ tier, className }: { tier: TierName; className?: str
       )}
     >
       <span aria-hidden className={cn("size-2 rounded-full", TIER_DOT[tier])} />
-      {tier}
+      {t(`tiers.${tier}`)}
     </span>
   );
 }

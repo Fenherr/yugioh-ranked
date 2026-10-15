@@ -3,6 +3,7 @@
 import { Gavel, LogOut, Settings, Shield, Swords, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FriendsPanel } from "@/components/friends/friends-panel";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -14,11 +15,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { FriendsPanel } from "@/components/friends/friends-panel";
+import { useT } from "@/i18n/client";
 import { signOut, useSession } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/site";
 
 export function SiteHeader() {
+  const t = useT();
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:gap-6">
@@ -28,13 +30,13 @@ export function SiteHeader() {
         </Link>
         <nav className="flex items-center gap-3 text-sm text-muted-foreground sm:gap-4">
           <Link href="/play" className="hover:text-foreground">
-            Jouer
+            {t("nav.play")}
           </Link>
           <Link href="/leaderboard" className="hover:text-foreground">
-            Classement
+            {t("nav.leaderboard")}
           </Link>
           <Link href="/watch" className="hover:text-foreground">
-            En direct
+            {t("nav.live")}
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -48,12 +50,13 @@ export function SiteHeader() {
 }
 
 function JudgeLink() {
+  const t = useT();
   const { data: session } = useSession();
   const role = session?.user.role;
   if (role !== "judge" && role !== "admin") return null;
   return (
     <Link href="/judge" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-      <Gavel className="text-primary" /> <span className="max-sm:hidden">Judge</span>
+      <Gavel className="text-primary" /> <span className="max-sm:hidden">{t("nav.judge")}</span>
     </Link>
   );
 }
@@ -66,6 +69,7 @@ function Friends() {
 }
 
 function UserArea() {
+  const t = useT();
   const router = useRouter();
   const { data: session, isPending } = useSession();
 
@@ -75,10 +79,10 @@ function UserArea() {
     return (
       <div className="flex gap-1 sm:gap-2">
         <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-          Connexion
+          {t("nav.login")}
         </Link>
         <Link href="/register" className={buttonVariants({ size: "sm" })}>
-          Inscription
+          {t("nav.register")}
         </Link>
       </div>
     );
@@ -103,18 +107,18 @@ function UserArea() {
         <DropdownMenuSeparator />
         {user.username && (
           <DropdownMenuItem onClick={() => router.push(`/profile/${user.username}`)}>
-            <User /> Mon profil
+            <User /> {t("nav.profile")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => router.push("/play")}>
-          <Swords /> Jouer
+          <Swords /> {t("nav.play")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings")}>
-          <Settings /> Réglages
+          <Settings /> {t("nav.settings")}
         </DropdownMenuItem>
         {user.role === "admin" && (
           <DropdownMenuItem onClick={() => router.push("/admin")}>
-            <Shield /> Administration
+            <Shield /> {t("nav.admin")}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -126,7 +130,7 @@ function UserArea() {
             router.refresh();
           }}
         >
-          <LogOut /> Déconnexion
+          <LogOut /> {t("nav.logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

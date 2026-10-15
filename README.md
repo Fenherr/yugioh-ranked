@@ -30,6 +30,13 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 
 Page « Jouer » : « Duel classé » ou « Duel non classé ». Le non classé utilise une file séparée (appariement par cote quand même, pour des matchs équilibrés) et suit les mêmes règles (Bo3, chronos, déclaration / confirmation), mais ne modifie ni la cote, ni les victoires / défaites, ni les statistiques de dé. Il apparaît dans l'historique du profil avec la mention « Non classé ». Bot : `--unranked`.
 
+## Langues
+
+Interface en 8 langues : français (langue source), anglais, allemand, espagnol, italien, portugais, néerlandais et polonais. La langue suit celle du navigateur, puis le choix fait dans le pied de page ou les Réglages (cookie `locale`). Les adresses ne changent pas (`/play` dans toutes les langues) ; `/en/play` force une langue. Les pages légales restent en français (version qui fait foi), avec un avertissement traduit. L'administration et les messages système du chat (annonces des judges) restent en français.
+
+- Textes : `apps/web/src/i18n/messages/<langue>.ts`. Le français est la référence : TypeScript refuse une clé manquante ou en trop dans les autres langues, et `npm run test:i18n -w web` vérifie que chaque traduction garde les mêmes variables `{…}` et balises.
+- Ajouter un texte : la clé dans `fr.ts` puis dans les 7 autres fichiers ; `t("cle")` via `getT()` (Server Components), `getActionT()` (Server Actions) ou `useT()` (Client Components).
+
 ## Réglages du compte
 
 - **Pseudo** : modifiable une fois tous les 30 jours (les majuscules restent libres) ; l'ancien pseudo redevient disponible. L'API Better Auth ne permet plus de le changer (`immutableUsername`) : seul le choix initial (inscription, première connexion Discord / Google) et les Réglages le fixent.
@@ -113,7 +120,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, duel non classé, fin de saison (classement sauvegardé puis restauré), amis (trois navigateurs : demande, présence, messages, défi, regarder) |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, réglages du compte (pseudo, mot de passe, mots interdits), langues, duel non classé, fin de saison (classement sauvegardé puis restauré), amis (trois navigateurs : demande, présence, messages, défi, regarder) |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

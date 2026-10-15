@@ -31,7 +31,7 @@ Outils de dev : `npm run bot -w realtime -- <email> <mdp> [--dispute] [--unranke
 
 ## Architecture
 
-Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `packages/shared` (logique pure, sans I/O), `packages/db` (Prisma 7, client généré dans `packages/db/generated`, adaptateur PrismaPg). Les packages exportent directement leurs sources `.ts` (pas de build).
+Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (Fastify + Socket.IO), `packages/shared` (logique pure, sans I/O), `packages/db` (Prisma 7, client généré dans `packages/db/generated`, adaptateur PrismaPg). Les packages exportent directement leurs sources `.ts` (pas de build).
 
 **Répartition des responsabilités**
 - **web** : pages, auth (Better Auth : email/mot de passe, pseudo, Discord/Google, plugin admin ; admins via `ADMIN_EMAILS`), server actions (réglages, admin), lectures Prisma pour profils / classement / admin.
@@ -42,6 +42,7 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - Le socket s'authentifie une fois à la connexion : realtime appelle `GET {web}/api/auth/get-session` avec les cookies du navigateur (`apps/realtime/src/auth.ts`).
 - Toute action de match passe par `transition()` (shared) puis par une écriture Prisma en **verrou optimiste** (champ `version`, quelques tentatives, sinon `CONFLICT`). Cotes recalculées quand le match se termine, puis programmation du minuteur suivant et diffusion `match:state` (`PublicMatch`) à la salle.
 - Les décisions d'admin (trancher un litige, annuler, suspendre) passent de web à realtime par l'API interne `/internal/*` (en-tête `x-internal-secret` = `INTERNAL_API_SECRET`, client dans `apps/web/src/lib/realtime-admin.ts`), pour suivre le même chemin qu'un match normal.
+- **Langues** (`apps/web/src/i18n`) : toutes les pages sont sous `app/[lang]` (8 langues, `generateStaticParams`). Le proxy (`src/proxy.ts`) **réécrit** `/play` en `/<langue>/play` selon le cookie `locale` puis `Accept-Language` : les URL restent sans préfixe, liens et `redirect("/login")` n'ont rien à gérer. Textes : `getT()` (Server Components, via `next/root-params`), `getActionT()` (Server Actions, lit le cookie), `useT()` (Client Components) ; `translator()` pour les gestionnaires d'événements hors composant (`actionErrorMessage`, `authErrorMessage`) ; `rich()` pour les textes avec liens / mise en forme ; `t.intl` pour les dates et nombres. Pluriels : `p({ one, few, many, other })` (le polonais utilise few / many).
 - Présence des amis : calculée à la demande (sockets dans la salle `user:<id>` + match en cours) ; tout changement (connexion, dernier onglet fermé, début / fin de match) envoie `friends:changed` aux amis, qui redemandent `friends:list`. Défis : clé Redis `challenge:<de>:<à>` avec TTL, acceptation atomique (`GETDEL`).
 - Saisons (`apps/web/src/lib/seasons.ts`) : la fin de saison est une server action admin (pas de passage par realtime, sauf l'annulation des matchs classés en cours) ; une seule saison sans `endedAt`.
 - En production, Caddy sert web et realtime sur la même origine (`/socket.io` vers realtime) ; en dev le client utilise `NEXT_PUBLIC_REALTIME_URL`.
@@ -58,6 +59,8 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - Un fichier `"use server"` ne peut exporter que des fonctions async (pas de constantes).
 - E2E : `workers: 1` car les comptes `testeur1` / `testeur2` (`apps/web/e2e/fixtures.ts`) sont partagés. Le projet `chronos` lance une instance dédiée (ports 3100 / 4100, `MATCH_TIMINGS` raccourcis, `REDIS_PREFIX=e2e`, `NEXT_DIST_DIR=.next-e2e`). Avec `E2E_PROD_URL`, seul le projet `prod` s'exécute contre la pile Docker.
 - Windows : le shell Bash est Git Bash (il mangle les chemins des commandes docker : préférer PowerShell). Les chemins contenant des parenthèses (`app/(auth)`) se manipulent mieux avec les outils fichiers qu'avec des heredocs.
+- **Tout texte d'interface passe par les dictionnaires** : ajouter la clé dans `fr.ts` et les 7 autres langues (TypeScript l'exige). Les E2E tournent en français (`locale: "fr-FR"` dans Playwright) et ciblent les textes français. Restent en français : pages légales (qui font foi), administration, messages système du chat générés par le serveur temps réel, emails.
+- Contrôles React contrôlés en E2E : une saisie faite avant l'hydratation (première compilation en dev) peut être perdue ; refaire la saisie dans un `expect(...).toPass()` (voir `account.spec.ts`).
 - L'en-tête (`site-header.tsx`) a un flou d'arrière-plan (`backdrop-blur`), qui piège les éléments `fixed` de ses descendants : panneaux et overlays ouverts depuis l'en-tête passent par `createPortal(…, document.body)` (voir `components/friends/friends-panel.tsx`).
 - Le test E2E de fin de saison remet à zéro **toutes** les cotes de la base de dev : il sauvegarde puis restaure le classement (`snapshotLadder` / `restoreLadder`) et n'est jamais lancé en mode `prod`.
 - Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
@@ -75,9 +78,11 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - **Amis** : demandes par pseudo, présence (vert en ligne / orange en match / gris hors ligne), bouton « Regarder » vers le match d'un ami, messages privés persistants avec non-lus, défi en non classé.
 - **Saisons** : bouton admin « Terminer la saison et réinitialiser le classement » ; classement final archivé et consultable.
 - **Matchs en direct** : cote moyenne, temps restant, tri.
+- **Réglages du compte** : changement de pseudo (1 fois / 30 jours, mots interdits), de mot de passe (ou ajout pour les comptes Discord / Google) ; liste de mots interdits gérée par l'admin (Administration → Mots interdits).
+- **Langues** : FR, EN, DE, ES, IT, PT, NL, PL ; sélecteur dans le pied de page et les Réglages.
 
 ### Reste à faire
-- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons et la nouvelle liste des matchs en direct (4 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (5 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
@@ -106,6 +111,9 @@ Choix techniques :
 - **Défi entre amis = toujours non classé** : un défi choisi ne doit pas pouvoir servir à gonfler une cote (arrangements entre amis).
 - **Messages privés persistants** (choix de l'utilisateur) : historique, réception hors ligne et non-lus ; supprimés avec le compte, y compris les messages reçus. 100 amis et demandes au plus.
 - **Regarder la partie d'un ami** suit les mêmes règles que les spectateurs (choix de l'utilisateur) : refus des joueurs respecté, 5 places.
+- **Pseudo modifiable une fois tous les 30 jours** (choix de l'utilisateur), majuscules libres : limite l'usurpation et le changement de nom pour échapper à une mauvaise réputation. L'API Better Auth est verrouillée (`immutableUsername` + contrôle de `displayUsername`) pour que la limite ne soit pas contournable.
+- **Mots interdits** (choix de l'utilisateur : insultes, haine, usurpation de rôle, Konami, liste modifiable par l'admin) : détection normalisée (leet, accents, répétitions) ; mots de moins de 5 lettres seulement en segment entier, pour éviter les faux positifs (« Conan », « Faucon »). Pas de cache, pour qu'un mot ajouté s'applique tout de suite.
+- **Langues** (choix de l'utilisateur) : 8 langues européennes principales ; pages légales non traduites (le français fait foi, droit français) ; administration en français (réservée au propriétaire).
 - **Reset du ladder = nouvelle saison** (choix de l'utilisateur) : classement final archivé, cotes remises à 1500 et placement à refaire, historique des matchs conservé. Litiges à trancher avant (sinon leur résolution compterait dans la nouvelle saison) ; matchs classés en cours annulés. La courbe de cote du profil ne montre que la saison en cours.
 
 ## Façon de travailler

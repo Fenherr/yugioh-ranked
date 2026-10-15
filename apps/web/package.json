@@ -8,6 +8,7 @@
     "start": "dotenv -e ../../.env -- next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test:i18n": "tsx --test src/i18n/messages.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 import { signIn } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-errors";
 
@@ -11,6 +12,7 @@ type Providers = { discord: boolean; google: boolean };
 const LABELS = { discord: "Discord", google: "Google" } as const;
 
 export function SocialButtons({ providers }: { providers: Providers }) {
+  const t = useT();
   const [pending, setPending] = useState<keyof Providers | null>(null);
   const enabled = (Object.keys(LABELS) as (keyof Providers)[]).filter((p) => providers[p]);
   if (enabled.length === 0) return null;
@@ -33,7 +35,7 @@ export function SocialButtons({ providers }: { providers: Providers }) {
           }}
         >
           {provider === "discord" ? <DiscordIcon /> : <GoogleIcon />}
-          Continuer avec {LABELS[provider]}
+          {t("auth.social.continueWith", { provider: LABELS[provider] })}
         </Button>
       ))}
     </div>

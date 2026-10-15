@@ -89,7 +89,11 @@ test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis 
   const { page } = admin;
   try {
     await page.goto("/admin/words");
-    await page.getByLabel("Pseudo à tester").fill("Le_DragonNoir");
+    // Champ contrôlé : une saisie faite avant l'hydratation de la page serait ignorée, on la refait si besoin.
+    await expect(async () => {
+      await page.getByLabel("Pseudo à tester").fill("Le_DragonNoir");
+      await expect(page.getByRole("button", { name: "Tester" })).toBeEnabled({ timeout: 1_000 });
+    }).toPass();
     await page.getByRole("button", { name: "Tester" }).click();
     await expect(page.getByRole("status")).toHaveText("Accepté.");
 

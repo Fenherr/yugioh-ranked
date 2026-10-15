@@ -5,6 +5,8 @@ import { ChevronDown, Gavel, Loader2, MessageSquare, Send } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
+import { rich } from "@/i18n/rich";
 import { actionErrorMessage, type RealtimeSocket } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +44,7 @@ export function MatchChat({
   open: controlledOpen,
   onOpenChange,
 }: Props) {
+  const t = useT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [innerOpen, setInnerOpen] = useState(!collapsible);
   const open = controlledOpen ?? innerOpen;
@@ -102,7 +105,7 @@ export function MatchChat({
     const response = await socket.emitWithAck("chat:send", { matchId, body });
     setPending(false);
     if (response.ok) setDraft("");
-    else toast.error(response.error === "CONFLICT" ? "Doucement : trop de messages d'un coup." : actionErrorMessage(response.error));
+    else toast.error(response.error === "CONFLICT" ? t("chat.flood") : actionErrorMessage(response.error));
   }
 
   async function callJudge() {
@@ -112,23 +115,23 @@ export function MatchChat({
   }
 
   return (
-    <section aria-label="Chat et judge" className="flex flex-col rounded-xl border bg-card">
+    <section aria-label={t("chat.region")} className="flex flex-col rounded-xl border bg-card">
       <header className="flex items-center gap-2 border-b px-3 py-2">
         <MessageSquare className="size-4 text-primary" />
-        <h2 className="text-sm font-semibold">Judge &amp; chat</h2>
+        <h2 className="text-sm font-semibold">{t("chat.title")}</h2>
         {unread > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={`${unread} message(s) non lu(s)`}>
+          <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={t("chat.unread", { count: unread })}>
             {unread}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
           {canCall && !judgeCall && (
             <Button size="sm" variant="outline" onClick={callJudge}>
-              <Gavel /> Appeler un judge
+              <Gavel /> {t("chat.callJudge")}
             </Button>
           )}
           {collapsible && (
-            <Button size="icon-sm" variant="ghost" aria-label={open ? "Replier le chat" : "Ouvrir le chat"} aria-expanded={open} onClick={() => (open ? setOpen(false) : openChat())}>
+            <Button size="icon-sm" variant="ghost" aria-label={open ? t("chat.collapse") : t("chat.open")} aria-expanded={open} onClick={() => (open ? setOpen(false) : openChat())}>
               <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
             </Button>
           )}
@@ -139,27 +142,28 @@ export function MatchChat({
         <p role="status" className="flex items-center gap-2 border-b bg-primary/5 px-3 py-1.5 text-xs">
           {judgeCall.status === "OPEN" ? (
             <>
-              <Loader2 className="size-3 animate-spin" /> En attente d&apos;un judge…
+              <Loader2 className="size-3 animate-spin" /> {t("chat.waitingJudge")}
             </>
           ) : judgeCall.judgeId === userId ? (
             <>
-              <Gavel className="size-3 text-primary" /> Vous avez pris cet appel
+              <Gavel className="size-3 text-primary" /> {t("chat.youTook")}
             </>
           ) : (
             <>
-              <Gavel className="size-3 text-primary" /> Judge <strong>{judgeCall.judgeName}</strong> est avec vous
+              <Gavel className="size-3 text-primary" />{" "}
+              {rich(t("chat.judgeWithYou", { name: "<b>x</b>" }), { b: () => <strong>{judgeCall.judgeName}</strong> })}
             </>
           )}
         </p>
       )}
       {!judgeCall && watchingJudges > 0 && (
-        <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">Un judge observe le match.</p>
+        <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">{t("chat.judgeWatching")}</p>
       )}
 
       {open && (
         <>
           <div ref={listRef} className="flex max-h-72 min-h-24 flex-col gap-2 overflow-y-auto p-3 text-sm" aria-live="polite">
-            {messages.length === 0 && <p className="m-auto text-xs text-muted-foreground">Aucun message.</p>}
+            {messages.length === 0 && <p className="m-auto text-xs text-muted-foreground">{t("chat.empty")}</p>}
             {messages.map((message) =>
               message.author === null ? (
                 <p key={message.id} className="text-center text-xs text-muted-foreground italic">
@@ -175,7 +179,7 @@ export function MatchChat({
                   )}
                 >
                   <span className="text-xs text-muted-foreground">
-                    {message.author.role === "judge" && <Gavel className="mr-1 inline size-3 text-primary" aria-label="Judge" />}
+                    {message.author.role === "judge" && <Gavel className="mr-1 inline size-3 text-primary" aria-label={t("nav.judge")} />}
                     {message.author.id === userId ? "Vous" : message.author.name} · {time(message.createdAt)}
                   </span>
                   <span className="break-words whitespace-pre-wrap">{message.body}</span>
@@ -188,11 +192,11 @@ export function MatchChat({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               maxLength={CHAT_MAX_LENGTH}
-              placeholder="Écrire un message…"
-              aria-label="Message"
+              placeholder={t("chat.placeholder")}
+              aria-label={t("chat.message")}
               className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
             />
-            <Button type="submit" size="sm" disabled={pending || !draft.trim()} aria-label="Envoyer">
+            <Button type="submit" size="sm" disabled={pending || !draft.trim()} aria-label={t("common.send")}>
               <Send />
             </Button>
           </form>

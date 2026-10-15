@@ -27,16 +27,17 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     ...devices["Desktop Chrome"],
+    locale: "fr-FR", // interface en français (langue détectée via Accept-Language)
     // Caméra et micro simulés par Chromium (mire animée + bip), sans demande d'autorisation.
     permissions: ["camera", "microphone"],
     launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
     trace: "retain-on-failure",
   },
   projects: PROD_URL
-    ? [{ name: "prod", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|account)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
+    ? [{ name: "prod", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|account|language)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
     : [
     // Durées réelles, sur le serveur de dev.
-    { name: "duel", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|seasons|account)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
+    { name: "duel", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|seasons|account|language)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],

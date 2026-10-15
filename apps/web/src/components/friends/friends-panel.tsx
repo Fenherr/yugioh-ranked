@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n/client";
 import {
   actionErrorMessage,
   formatCountdown,
@@ -39,16 +40,10 @@ import {
 } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 
-const PRESENCE: Record<FriendPresence, { label: string; dot: string }> = {
-  ONLINE: { label: "En ligne", dot: "bg-emerald-500" },
-  IN_MATCH: { label: "En match", dot: "bg-orange-500" },
-  OFFLINE: { label: "Hors ligne", dot: "bg-muted-foreground/40" },
-};
-
-const SPECTATE_REFUSED: Record<string, string> = {
-  SPECTATORS_DISABLED:
-    "Les joueurs de ce match n'acceptent pas les spectateurs",
-  SPECTATORS_FULL: "Ce match a déjà le nombre maximal de spectateurs",
+const PRESENCE_DOT: Record<FriendPresence, string> = {
+  ONLINE: "bg-emerald-500",
+  IN_MATCH: "bg-orange-500",
+  OFFLINE: "bg-muted-foreground/40",
 };
 
 const EMPTY: FriendsSnapshot = { friends: [], requests: [] };
@@ -58,6 +53,7 @@ const EMPTY: FriendsSnapshot = { friends: [], requests: [] };
  * défis reçus et notifications. Monté une seule fois pour un joueur connecté.
  */
 export function FriendsPanel({ userId }: { userId: string }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const { socket, connected } = useSocket();
@@ -115,7 +111,7 @@ export function FriendsPanel({ userId }: { userId: string }) {
         setSnapshot((current) => {
           const friend = current.friends.find((f) => f.id === message.fromId);
           if (friend)
-            toast(`Message de ${friend.username}`, {
+            toast(t("friends.messageFrom", { name: friend.username }), {
               description: message.body,
             });
           return {
@@ -126,7 +122,7 @@ export function FriendsPanel({ userId }: { userId: string }) {
           };
         });
       },
-      [userId],
+      [t, userId],
     ),
   );
 
@@ -157,13 +153,13 @@ export function FriendsPanel({ userId }: { userId: string }) {
           current?.toId === payload.toId ? null : current,
         );
         if (payload.reason === "ACCEPTED" && payload.matchId) {
-          toast.success("Défi accepté !");
+          toast.success(t("friends.challengeAccepted"));
           router.push(`/match/${payload.matchId}`);
         } else if (payload.reason === "DECLINED") {
-          toast.info("Votre défi a été refusé.");
+          toast.info(t("friends.challengeDeclined"));
         }
       },
-      [router, userId],
+      [router, t, userId],
     ),
   );
 
@@ -211,15 +207,11 @@ export function FriendsPanel({ userId }: { userId: string }) {
           setOpenedOn(pathname);
           if (!open) refresh();
         }}
-        aria-label={
-          badge > 0
-            ? `Amis (${badge} nouveauté${badge > 1 ? "s" : ""})`
-            : "Amis"
-        }
+        aria-label={badge > 0 ? t("friends.buttonBadge", { count: badge }) : t("friends.title")}
         aria-expanded={open}
       >
         <Users className="text-primary" />{" "}
-        <span className="max-sm:hidden">Amis</span>
+        <span className="max-sm:hidden">{t("friends.title")}</span>
         {badge > 0 && (
           <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
             {badge}
@@ -238,7 +230,7 @@ export function FriendsPanel({ userId }: { userId: string }) {
             />
             <aside
               role="dialog"
-              aria-label="Amis"
+              aria-label={t("friends.title")}
               className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-background shadow-xl sm:w-96"
             >
               {chatFriend ? (
@@ -311,7 +303,7 @@ function PresenceAvatar({
         <span
           className={cn(
             "absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-background",
-            PRESENCE[friend.presence].dot,
+            PRESENCE_DOT[friend.presence],
           )}
           data-presence={friend.presence}
           aria-hidden
@@ -342,6 +334,7 @@ function ListView({
   onChallenge,
   onCancelChallenge,
 }: ListProps) {
+  const t = useT();
   const [username, setUsername] = useState("");
   const [pending, setPending] = useState(false);
   const now = useServerClock(0);
@@ -358,7 +351,7 @@ function ListView({
     setPending(false);
     if (response.ok) {
       setUsername("");
-      toast.success("Demande envoyée.");
+      toast.success(t("friends.requestSent"));
     } else toast.error(actionErrorMessage(response.error));
   }
 
@@ -380,13 +373,13 @@ function ListView({
     <>
       <header className="flex items-center gap-2 border-b px-4 py-3">
         <Users className="size-5 text-primary" />
-        <h2 className="font-semibold">Amis</h2>
+        <h2 className="font-semibold">{t("friends.title")}</h2>
         <Button
           variant="ghost"
           size="icon-sm"
           className="ml-auto"
           onClick={onClose}
-          aria-label="Fermer"
+          aria-label={t("common.close")}
         >
           <X />
         </Button>
@@ -397,23 +390,23 @@ function ListView({
           <Input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Pseudo d'un joueur"
-            aria-label="Pseudo à ajouter"
+            placeholder={t("friends.addPlaceholder")}
+            aria-label={t("friends.addLabel")}
             maxLength={30}
           />
           <Button
             type="submit"
             disabled={pending || !username.trim()}
-            aria-label="Envoyer la demande d'ami"
+            aria-label={t("friends.addSubmit")}
           >
             {pending ? <Loader2 className="animate-spin" /> : <UserPlus />}
           </Button>
         </form>
 
         {incoming.length > 0 && (
-          <section aria-label="Demandes reçues" className="flex flex-col gap-2">
+          <section aria-label={t("friends.incoming")} className="flex flex-col gap-2">
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Demandes reçues
+              {t("friends.incoming")}
             </h3>
             {incoming.map((r) => (
               <div key={r.id} className="flex items-center gap-3">
@@ -426,7 +419,7 @@ function ListView({
                   onClick={() =>
                     act("friends:respond", { userId: r.id, accept: true })
                   }
-                  aria-label={`Accepter ${r.username}`}
+                  aria-label={t("friends.accept", { name: r.username })}
                 >
                   <Check />
                 </Button>
@@ -436,7 +429,7 @@ function ListView({
                   onClick={() =>
                     act("friends:respond", { userId: r.id, accept: false })
                   }
-                  aria-label={`Refuser ${r.username}`}
+                  aria-label={t("friends.decline", { name: r.username })}
                 >
                   <X />
                 </Button>
@@ -445,13 +438,13 @@ function ListView({
           </section>
         )}
 
-        <section aria-label="Liste d'amis" className="flex flex-col gap-1">
+        <section aria-label={t("friends.list")} className="flex flex-col gap-1">
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Amis ({snapshot.friends.length})
+            {t("friends.count", { count: snapshot.friends.length })}
           </h3>
           {snapshot.friends.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Ajoutez des joueurs avec leur pseudo pour les retrouver ici.
+              {t("friends.empty")}
             </p>
           )}
           {snapshot.friends.map((friend) => {
@@ -477,8 +470,8 @@ function ListView({
                   </Link>
                   <p className="text-xs text-muted-foreground">
                     {challenged
-                      ? `Défi envoyé · ${formatCountdown(new Date(outgoing.expiresAt).getTime() - now)}`
-                      : PRESENCE[friend.presence].label}
+                      ? t("friends.challengeSent", { time: formatCountdown(new Date(outgoing.expiresAt).getTime() - now) })
+                      : t(`friends.presence.${friend.presence}`)}
                   </p>
                 </div>
                 {friend.presence === "IN_MATCH" &&
@@ -492,18 +485,18 @@ function ListView({
                         size: "icon-sm",
                         variant: "outline",
                       })}
-                      aria-label={`Regarder le match de ${friend.username}`}
-                      title="Regarder son match"
+                      aria-label={t("friends.watch", { name: friend.username })}
+                      title={t("friends.watchTitle")}
                     >
                       <Eye />
                     </Link>
                   ) : (
-                    <span title={SPECTATE_REFUSED[friend.spectate ?? ""]}>
+                    <span title={friend.spectate ? t(`errors.${friend.spectate}`) : undefined}>
                       <Button
                         size="icon-sm"
                         variant="outline"
                         disabled
-                        aria-label={`Regarder le match de ${friend.username} (impossible)`}
+                        aria-label={t("friends.watchImpossible", { name: friend.username })}
                       >
                         <Eye />
                       </Button>
@@ -516,8 +509,8 @@ function ListView({
                       size="icon-sm"
                       variant="outline"
                       onClick={onCancelChallenge}
-                      aria-label={`Annuler le défi à ${friend.username}`}
-                      title="Annuler le défi"
+                      aria-label={t("friends.cancelChallenge", { name: friend.username })}
+                      title={t("friends.cancelChallengeTitle")}
                     >
                       <X />
                     </Button>
@@ -526,8 +519,8 @@ function ListView({
                       size="icon-sm"
                       variant="outline"
                       onClick={() => onChallenge(friend)}
-                      aria-label={`Défier ${friend.username}`}
-                      title="Défier en duel non classé"
+                      aria-label={t("friends.challenge", { name: friend.username })}
+                      title={t("friends.challengeTitle")}
                     >
                       <Swords />
                     </Button>
@@ -537,7 +530,7 @@ function ListView({
                   variant="outline"
                   className="relative"
                   onClick={() => onChat(friend.id)}
-                  aria-label={`Discuter avec ${friend.username}`}
+                  aria-label={t("friends.chat", { name: friend.username })}
                 >
                   <MessageSquare />
                   {friend.unread > 0 && (
@@ -552,12 +545,12 @@ function ListView({
                   className="text-muted-foreground"
                   onClick={() => {
                     if (
-                      window.confirm(`Retirer ${friend.username} de vos amis ?`)
+                      window.confirm(t("friends.removeConfirm", { name: friend.username }))
                     )
                       void act("friends:remove", { userId: friend.id });
                   }}
-                  aria-label={`Retirer ${friend.username}`}
-                  title="Retirer de mes amis"
+                  aria-label={t("friends.remove", { name: friend.username })}
+                  title={t("friends.removeTitle")}
                 >
                   <UserMinus />
                 </Button>
@@ -568,11 +561,11 @@ function ListView({
 
         {sent.length > 0 && (
           <section
-            aria-label="Demandes envoyées"
+            aria-label={t("friends.outgoing")}
             className="flex flex-col gap-2"
           >
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Demandes envoyées
+              {t("friends.outgoing")}
             </h3>
             {sent.map((r) => (
               <div key={r.id} className="flex items-center gap-3">
@@ -582,9 +575,9 @@ function ListView({
                   size="sm"
                   variant="ghost"
                   onClick={() => act("friends:remove", { userId: r.id })}
-                  aria-label={`Annuler la demande à ${r.username}`}
+                  aria-label={t("friends.cancelRequest", { name: r.username })}
                 >
-                  Annuler
+                  {t("common.cancel")}
                 </Button>
               </div>
             ))}
@@ -618,6 +611,7 @@ function ChatView({
   onBack,
   onRead,
 }: ChatProps) {
+  const t = useT();
   const [messages, setMessages] = useState<DirectMessage[] | null>(null);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -683,7 +677,7 @@ function ChatView({
     } else
       toast.error(
         response.error === "MESSAGE_INVALID"
-          ? "Message vide, trop long, ou envoyé trop vite."
+          ? t("friends.messageInvalid")
           : actionErrorMessage(response.error),
       );
   }
@@ -695,7 +689,7 @@ function ChatView({
           variant="ghost"
           size="icon-sm"
           onClick={onBack}
-          aria-label="Retour à la liste d'amis"
+          aria-label={t("friends.back")}
         >
           <ArrowLeft />
         </Button>
@@ -703,14 +697,14 @@ function ChatView({
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{friend.username}</h2>
           <p className="text-xs text-muted-foreground">
-            {PRESENCE[friend.presence].label}
+            {t(`friends.presence.${friend.presence}`)}
           </p>
         </div>
       </header>
       <div
         ref={listRef}
         className="flex flex-1 flex-col gap-2 overflow-y-auto p-4"
-        aria-label={`Conversation avec ${friend.username}`}
+        aria-label={t("friends.conversation", { name: friend.username })}
         role="log"
       >
         {messages === null && (
@@ -718,7 +712,7 @@ function ChatView({
         )}
         {messages?.length === 0 && (
           <p className="text-center text-sm text-muted-foreground">
-            Aucun message pour l&apos;instant.
+            {t("friends.noMessages")}
           </p>
         )}
         {messages?.map((m) => {
@@ -750,15 +744,15 @@ function ChatView({
         <Input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Message à ${friend.username}`}
-          aria-label="Votre message"
+          placeholder={t("friends.messageTo", { name: friend.username })}
+          aria-label={t("friends.yourMessage")}
           maxLength={CHAT_MAX_LENGTH}
           autoFocus
         />
         <Button
           type="submit"
           disabled={pending || !draft.trim()}
-          aria-label="Envoyer"
+          aria-label={t("common.send")}
         >
           <Send />
         </Button>
@@ -776,6 +770,7 @@ function ChallengeCard({
   onRespond: (accept: boolean) => void;
   onExpire: () => void;
 }) {
+  const t = useT();
   const now = useServerClock(0);
   const remaining = new Date(challenge.expiresAt).getTime() - now;
   useEffect(() => {
@@ -785,19 +780,19 @@ function ChallengeCard({
   return (
     <div
       role="alertdialog"
-      aria-label={`Défi de ${challenge.fromName}`}
+      aria-label={t("friends.challengeFrom", { name: challenge.fromName })}
       className="rounded-xl border border-primary/40 bg-card p-4 shadow-lg"
     >
       <p className="flex items-center gap-2 font-semibold">
-        <Swords className="size-4 text-primary" /> {challenge.fromName} vous
-        défie !
+        <Swords className="size-4 text-primary" />{" "}
+        {t("friends.challenged", { name: challenge.fromName })}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Duel non classé, Bo3 · expire dans {formatCountdown(remaining)}
+        {t("friends.challengeExpires", { time: formatCountdown(remaining) })}
       </p>
       <div className="mt-3 flex gap-2">
         <Button size="sm" className="flex-1" onClick={() => onRespond(true)}>
-          <Check /> Accepter
+          <Check /> {t("friends.acceptShort")}
         </Button>
         <Button
           size="sm"
@@ -805,7 +800,7 @@ function ChallengeCard({
           className="flex-1"
           onClick={() => onRespond(false)}
         >
-          <X /> Refuser
+          <X /> {t("friends.declineShort")}
         </Button>
       </div>
     </div>

@@ -35,11 +35,11 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-export function OrSeparator() {
+export function OrSeparator({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 text-xs text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
-      ou
+      {label}
       <span className="h-px flex-1 bg-border" />
     </div>
   );

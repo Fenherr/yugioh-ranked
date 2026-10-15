@@ -13,8 +13,8 @@ export const HOST = {
 };
 
 export const LEGAL_LINKS = [
-  { href: "/mentions-legales", label: "Mentions légales" },
-  { href: "/cgu", label: "Conditions d'utilisation" },
-  { href: "/confidentialite", label: "Confidentialité" },
-  { href: "/cookies", label: "Cookies" },
+  { href: "/mentions-legales", key: "legal" },
+  { href: "/cgu", key: "terms" },
+  { href: "/confidentialite", key: "privacy" },
+  { href: "/cookies", key: "cookies" },
 ] as const;

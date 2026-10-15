@@ -3,10 +3,12 @@
 import type { PublicPlayer } from "@ygo/shared";
 import { Loader2, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
-import { StreamVideo } from "@/app/match/[id]/video-stage";
+import { StreamVideo } from "@/app/[lang]/match/[id]/video-stage";
+import { useT } from "@/i18n/client";
 
 /** Vidéo d'un joueur vue par un judge ou un spectateur, avec ses PV et ses manches. */
 export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer; stream: MediaStream | null; lp: number; games: number }) {
+  const t = useT();
   const [muted, setMuted] = useState(false);
   return (
     <div className="flex flex-col gap-2">
@@ -15,7 +17,7 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
           <StreamVideo stream={stream} muted={muted} onAutoplayBlocked={() => setMuted(true)} className="size-full object-contain" />
         ) : (
           <div className="flex size-full items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> En attente de la caméra…
+            <Loader2 className="size-4 animate-spin" /> {t("video.waitingCamera")}
           </div>
         )}
         <span className="absolute top-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">{player.username}</span>
@@ -23,7 +25,7 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
           <button
             type="button"
             className="absolute right-2 bottom-2 rounded bg-black/60 p-1 text-white"
-            aria-label={muted ? `Activer le son de ${player.username}` : `Couper le son de ${player.username}`}
+            aria-label={muted ? t("video.unmuteOf", { name: player.username }) : t("video.muteOf", { name: player.username })}
             onClick={() => setMuted((m) => !m)}
           >
             {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
@@ -31,11 +33,11 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
         )}
       </div>
       <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
-        <span className="font-mono text-2xl font-bold tabular-nums" aria-label={`PV de ${player.username}`}>
-          {lp.toLocaleString("fr-FR")}
+        <span className="font-mono text-2xl font-bold tabular-nums" aria-label={t("lp.of", { name: player.username })}>
+          {lp.toLocaleString(t.intl)}
         </span>
         <span className="text-sm text-muted-foreground">
-          Manches : <strong className="text-foreground">{games}</strong>
+          {t("lp.games")} <strong className="text-foreground">{games}</strong>
         </span>
       </div>
     </div>

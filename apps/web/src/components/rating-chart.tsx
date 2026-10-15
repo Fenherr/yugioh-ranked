@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 
 export type ChartPoint = {
   date: string | null;
@@ -12,8 +13,6 @@ export type ChartPoint = {
 
 const HEIGHT = 220;
 const PAD = { top: 16, right: 56, bottom: 28, left: 44 };
-
-const RESULT_LABEL = { WIN: "Victoire", LOSS: "Défaite", DOUBLE_LOSS: "Défaite des deux", CANCELLED: "Annulé", DISPUTED: "Litige" };
 
 /** Graduations « rondes » couvrant [min, max] (pas de 25, 50, 100, 200…). */
 function niceTicks(min: number, max: number, count = 4) {
@@ -31,6 +30,7 @@ function niceTicks(min: number, max: number, count = 4) {
  * le titre de la carte la nomme. Viseur + infobulle au survol et aux flèches du clavier.
  */
 export function RatingChart({ points }: { points: ChartPoint[] }) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [active, setActive] = useState<number | null>(null);
@@ -57,7 +57,7 @@ export function RatingChart({ points }: { points: ChartPoint[] }) {
   }, [points, width]);
 
   if (points.length < 2) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">Aucun match classé pour l&apos;instant.</p>;
+    return <p className="py-10 text-center text-sm text-muted-foreground">{t("chart.empty")}</p>;
   }
 
   const { ticks, x, y, path, plotW } = geometry;
@@ -77,7 +77,7 @@ export function RatingChart({ points }: { points: ChartPoint[] }) {
         height={HEIGHT}
         role="img"
         tabIndex={0}
-        aria-label={`Évolution de la cote sur ${last} matchs : de ${points[0].rating} à ${points[last].rating}. Flèches gauche/droite pour parcourir.`}
+        aria-label={t("chart.label", { count: last, from: points[0].rating, to: points[last].rating })}
         className="block touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onPointerMove={(e) => setActive(indexAt(e.clientX, e.currentTarget))}
         onPointerLeave={() => setActive(null)}
@@ -100,10 +100,10 @@ export function RatingChart({ points }: { points: ChartPoint[] }) {
           </g>
         ))}
         <text x={PAD.left} y={HEIGHT - 8} className="fill-muted-foreground text-[11px]">
-          Début
+          {t("chart.start")}
         </text>
         <text x={width - PAD.right} y={HEIGHT - 8} textAnchor="end" className="fill-muted-foreground text-[11px]">
-          Dernier match
+          {t("chart.last")}
         </text>
 
         <path d={path} fill="none" className="stroke-primary" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -138,14 +138,14 @@ export function RatingChart({ points }: { points: ChartPoint[] }) {
             )}
           </p>
           {active === 0 ? (
-            <p className="text-muted-foreground">Cote de départ</p>
+            <p className="text-muted-foreground">{t("chart.startRating")}</p>
           ) : (
             <>
               <p className="text-muted-foreground">
-                {RESULT_LABEL[hovered.result!]} contre {hovered.opponent}
+                {t("chart.against", { result: t(`results.${hovered.result!}`), opponent: hovered.opponent ?? "" })}
               </p>
               <p className="text-muted-foreground">
-                {new Date(hovered.date!).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}
+                {new Date(hovered.date!).toLocaleDateString(t.intl, { day: "numeric", month: "short", year: "numeric" })}
               </p>
             </>
           )}

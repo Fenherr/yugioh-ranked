@@ -24,13 +24,6 @@ function writeStored(value: StoredDevices) {
 
 export type MediaError = "PERMISSION_DENIED" | "NO_CAMERA" | "IN_USE" | "UNSUPPORTED" | "UNKNOWN";
 
-export const MEDIA_ERROR_MESSAGES: Record<MediaError, string> = {
-  PERMISSION_DENIED: "Accès à la caméra refusé. Autorisez-le dans les réglages du navigateur (icône à gauche de l'adresse).",
-  NO_CAMERA: "Aucune caméra détectée.",
-  IN_USE: "La caméra est déjà utilisée par une autre application.",
-  UNSUPPORTED: "Votre navigateur ne permet pas l'accès à la caméra (une connexion HTTPS est nécessaire).",
-  UNKNOWN: "Impossible d'accéder à la caméra.",
-};
 
 function toMediaError(error: unknown): MediaError {
   const name = (error as { name?: string })?.name;

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { rich } from "@/i18n/rich";
+import { getT } from "@/i18n/server";
 import { MIN_AGE } from "@/lib/legal";
 import { getEnabledSocialProviders } from "@/lib/social";
 import { OrSeparator } from "./auth-card";
@@ -11,23 +13,27 @@ import { SocialButtons } from "./social-buttons";
  */
 export async function SocialSection() {
   await connection();
+  const t = await getT();
   const providers = getEnabledSocialProviders();
   if (!providers.discord && !providers.google) return null;
   return (
     <>
       <SocialButtons providers={providers} />
       <p className="text-center text-xs text-muted-foreground">
-        En continuant avec Discord ou Google, vous confirmez avoir {MIN_AGE} ans ou plus et acceptez les{" "}
-        <Link href="/cgu" className="text-primary hover:underline">
-          conditions d&apos;utilisation
-        </Link>{" "}
-        et la{" "}
-        <Link href="/confidentialite" className="text-primary hover:underline">
-          politique de confidentialité
-        </Link>
-        .
+        {rich(t("auth.social.terms", { age: MIN_AGE }), {
+          terms: (c) => (
+            <Link href="/cgu" className="text-primary hover:underline">
+              {c}
+            </Link>
+          ),
+          privacy: (c) => (
+            <Link href="/confidentialite" className="text-primary hover:underline">
+              {c}
+            </Link>
+          ),
+        })}
       </p>
-      <OrSeparator />
+      <OrSeparator label={t("common.or")} />
     </>
   );
 }
