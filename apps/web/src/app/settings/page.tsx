@@ -1,8 +1,11 @@
 import { prisma } from "@ygo/db";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/session";
+import { USERNAME_CHANGE_COOLDOWN_DAYS } from "@/lib/username";
+import { PasswordForm, UsernameForm } from "./account-forms";
 import { DeleteAccount } from "./delete-account";
 import { SpectatorToggle } from "./spectator-toggle";
 
@@ -21,12 +24,51 @@ export default function SettingsPage() {
 
 async function Settings() {
   const user = await requireUser();
-  const { allowSpectators, username } = await prisma.user.findUniqueOrThrow({
-    where: { id: user.id },
-    select: { allowSpectators: true, username: true },
-  });
+  await connection();
+  const [{ allowSpectators, username, displayUsername, usernameChangedAt }, credentials] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { allowSpectators: true, username: true, displayUsername: true, usernameChangedAt: true },
+    }),
+    prisma.account.count({ where: { userId: user.id, providerId: "credential" } }),
+  ]);
+  const nextChange = usernameChangedAt && new Date(usernameChangedAt.getTime() + USERNAME_CHANGE_COOLDOWN_DAYS * 86_400_000);
   return (
     <>
+    {username && (
+      <Card>
+        <CardHeader>
+          <CardTitle>Pseudo</CardTitle>
+          <CardDescription>
+            Votre nom sur le site (profil, classement, matchs). Les insultes, propos haineux et noms laissant croire à un
+            compte officiel sont refusés.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <UsernameForm
+            current={displayUsername ?? username}
+            nextChange={
+              nextChange && nextChange > new Date()
+                ? nextChange.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+                : null
+            }
+          />
+        </CardContent>
+      </Card>
+    )}
+    <Card>
+      <CardHeader>
+        <CardTitle>Mot de passe</CardTitle>
+        <CardDescription>
+          {credentials > 0
+            ? "Changer votre mot de passe déconnecte vos autres appareils."
+            : "Vous vous connectez avec Discord ou Google. Définissez un mot de passe pour pouvoir aussi vous connecter avec votre email."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <PasswordForm hasPassword={credentials > 0} />
+      </CardContent>
+    </Card>
     <Card>
       <CardHeader>
         <CardTitle>Spectateurs</CardTitle>

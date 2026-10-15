@@ -1,10 +1,12 @@
 "use server";
 
 import { prisma } from "@ygo/db";
+import { BUILTIN_FORBIDDEN_WORDS, findForbiddenWord, normalizeWord } from "@ygo/shared";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
+import { invalidateForbiddenWords } from "@/lib/forbidden-words";
 import { cancelMatch, disconnectUser, type Resolution, resolveMatch } from "@/lib/realtime-admin";
 import { endSeason, openRankedMatches } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
@@ -105,4 +107,43 @@ export async function resetSeasonAction(confirmation: string): Promise<ActionRes
   const next = await endSeason();
   refresh();
   return { ok: true, message: `Saison ${next - 1} terminée : la saison ${next} commence.` };
+}
+
+// ─── Mots interdits dans les pseudos ─────────────────────────────────
+
+export async function addForbiddenWordAction(raw: string): Promise<ActionResult> {
+  await requireAdmin();
+  // Stocké lisible (minuscules, sans accents) ; comparé sous sa forme normalisée.
+  const word = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .slice(0, 40);
+  const key = normalizeWord(word);
+  if (key.length < 3) return { ok: false, message: "Mot trop court (3 lettres au moins, hors chiffres et symboles)." };
+  if (BUILTIN_FORBIDDEN_WORDS.some((w) => normalizeWord(w) === key)) {
+    return { ok: false, message: "Ce mot fait déjà partie de la liste intégrée." };
+  }
+  const existing = await prisma.forbiddenWord.findMany({ select: { word: true } });
+  if (existing.some((w) => normalizeWord(w.word) === key)) return { ok: false, message: "Ce mot est déjà dans la liste." };
+  await prisma.forbiddenWord.create({ data: { word } });
+  invalidateForbiddenWords();
+  refresh();
+  return { ok: true, message: `« ${word} » est désormais interdit dans les pseudos.` };
+}
+
+export async function removeForbiddenWordAction(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  await prisma.forbiddenWord.deleteMany({ where: { id } });
+  invalidateForbiddenWords();
+  refresh();
+  return { ok: true, message: "Mot retiré de la liste." };
+}
+
+/** Mot interdit trouvé dans un pseudo (null s'il est accepté). */
+export async function testUsernameAction(username: string): Promise<string | null> {
+  await requireAdmin();
+  const extra = await prisma.forbiddenWord.findMany({ select: { word: true } });
+  return findForbiddenWord(String(username ?? ""), extra.map((w) => w.word));
 }

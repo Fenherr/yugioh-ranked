@@ -2,9 +2,11 @@ import "server-only";
 import { prisma } from "@ygo/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin, username } from "better-auth/plugins";
 import { linkEmail, sendEmail } from "./email";
+import { isForbiddenUsername } from "./forbidden-words";
 import { getEnabledSocialProviders } from "./social";
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from "./username";
 
@@ -83,6 +85,19 @@ export const auth = betterAuth({
     accountLinking: { enabled: true, trustedProviders: ["discord", "google"] },
   },
 
+  hooks: {
+    // Le pseudo affiché ne peut être fixé qu'avec le pseudo lui-même (choix initial) : sinon un joueur
+    // pourrait afficher n'importe quel nom via l'API. Les changements ultérieurs passent par les Réglages.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/update-user") return;
+      const body = (ctx.body ?? {}) as { username?: unknown; displayUsername?: unknown };
+      if (body.displayUsername === undefined) return;
+      if (typeof body.username !== "string" || String(body.displayUsername).toLowerCase() !== body.username.toLowerCase()) {
+        throw APIError.from("BAD_REQUEST", { code: "INVALID_DISPLAY_USERNAME", message: "Display username is invalid" });
+      }
+    }),
+  },
+
   databaseHooks: {
     user: {
       create: {
@@ -100,7 +115,9 @@ export const auth = betterAuth({
     username({
       minUsernameLength: USERNAME_MIN,
       maxUsernameLength: USERNAME_MAX,
-      usernameValidator: (value) => USERNAME_PATTERN.test(value),
+      usernameValidator: async (value) => USERNAME_PATTERN.test(value) && !(await isForbiddenUsername(value)),
+      // Une fois choisi, le pseudo ne change que via les Réglages (une fois tous les 30 jours).
+      immutableUsername: true,
     }),
     admin(),
     nextCookies(), // doit rester en dernier

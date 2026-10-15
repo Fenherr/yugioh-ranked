@@ -13,7 +13,12 @@ export function useUsernameCheck() {
       setError(USERNAME_HINT);
       return false;
     }
-    const { data } = await authClient.isUsernameAvailable({ username });
+    const { data, error: checkError } = await authClient.isUsernameAvailable({ username });
+    // Format déjà vérifié ici : un refus du serveur vient d'un mot interdit.
+    if (checkError?.code === "INVALID_USERNAME") {
+      setError("Ce pseudo contient un mot interdit.");
+      return false;
+    }
     if (data && !data.available) {
       setError("Ce pseudo est déjà pris.");
       return false;

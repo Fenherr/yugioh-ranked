@@ -179,6 +179,26 @@ export async function restoreLadder(snapshot: LadderSnapshot) {
   });
 }
 
+/** Compte jetable (pseudo et mot de passe modifiables par le test), supprimé par `remove`. */
+export async function temporaryAccount(browser: Browser, baseURL: string) {
+  const tag = Date.now().toString(36);
+  const account = { username: `tmp_${tag}`, email: `tmp-${tag}@example.test`, password: "DuelTest-2026!" };
+  await ensureAccount(baseURL, account as unknown as TestAccount);
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  const page = await signedInPage(context, account as unknown as TestAccount, baseURL);
+  return {
+    page,
+    account,
+    close: () => context.close(),
+    remove: () => withDb((db) => db.query(`DELETE FROM "user" WHERE email = $1`, [account.email])),
+  };
+}
+
+/** Retire un mot ajouté à la liste des mots interdits. */
+export async function removeForbiddenWord(word: string) {
+  await withDb((db) => db.query(`DELETE FROM forbidden_word WHERE word = $1`, [word]));
+}
+
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
 export async function matchDuelists(browser: Browser, baseURL: string, { ranked = true } = {}): Promise<Duelists> {
   await resetTestPlayers(baseURL);

@@ -18,6 +18,9 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           <Link href="/admin/players" className="hover:text-foreground">
             Joueurs
           </Link>
+          <Link href="/admin/words" className="hover:text-foreground">
+            Mots interdits
+          </Link>
         </nav>
       </div>
       {children}

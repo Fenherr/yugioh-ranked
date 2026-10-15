@@ -30,6 +30,12 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 
 Page « Jouer » : « Duel classé » ou « Duel non classé ». Le non classé utilise une file séparée (appariement par cote quand même, pour des matchs équilibrés) et suit les mêmes règles (Bo3, chronos, déclaration / confirmation), mais ne modifie ni la cote, ni les victoires / défaites, ni les statistiques de dé. Il apparaît dans l'historique du profil avec la mention « Non classé ». Bot : `--unranked`.
 
+## Réglages du compte
+
+- **Pseudo** : modifiable une fois tous les 30 jours (les majuscules restent libres) ; l'ancien pseudo redevient disponible. L'API Better Auth ne permet plus de le changer (`immutableUsername`) : seul le choix initial (inscription, première connexion Discord / Google) et les Réglages le fixent.
+- **Mots interdits** : insultes et propos haineux (8 langues), usurpation de rôle (admin, modo, judge, officiel…) et Konami, détectés même déguisés (`c0nn4rd`, accents, lettres répétées). Liste intégrée dans `packages/shared/src/forbidden-words.ts`, complétée par l'admin (Administration → Mots interdits, avec un testeur de pseudo). Vérifiés à l'inscription, au choix et au changement de pseudo.
+- **Mot de passe** : changement (ancien mot de passe demandé, autres appareils déconnectés) ; un compte Discord / Google peut en définir un.
+
 ## Amis
 
 Bouton « Amis » dans l'en-tête (joueurs ayant choisi leur pseudo) : panneau latéral avec la liste d'amis et les demandes.

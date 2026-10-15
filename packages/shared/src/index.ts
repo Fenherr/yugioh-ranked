@@ -5,3 +5,4 @@ export * from "./match-machine.ts";
 export * from "./pairing.ts";
 export * from "./rank.ts";
 export * from "./live.ts";
+export * from "./forbidden-words.ts";

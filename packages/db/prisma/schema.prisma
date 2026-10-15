@@ -41,6 +41,7 @@ model User {
   lastMatchAt     DateTime?
   queueBanUntil   DateTime? // cooldown après des ready checks ratés
   allowSpectators Boolean   @default(true) // accepte que ses matchs soient regardés en direct
+  usernameChangedAt DateTime? // dernier changement de pseudo (limité à un par période)
 
   sessions        Session[]
   accounts        Account[]
@@ -310,4 +311,13 @@ model SeasonStanding {
   @@index([seasonNumber, rank])
   @@index([userId])
   @@map("season_standing")
+}
+
+// Mots interdits dans les pseudos, ajoutés par les admins (en plus de la liste intégrée au code).
+model ForbiddenWord {
+  id        String   @id @default(cuid())
+  word      String   @unique // minuscules, sans accents (comparé sous sa forme normalisée)
+  createdAt DateTime @default(now())
+
+  @@map("forbidden_word")
 }
