@@ -70,16 +70,14 @@ Monorepo : `apps/web` (Next.js 16), `apps/realtime` (Fastify + Socket.IO), `pack
 - Appels à un judge : rôle « judge », chat joueurs + judge, vidéo des deux terrains, outils (temps additionnel, correction PV / manches, décision).
 - Mode spectateur : `/watch`, vidéo et son des joueurs, 5 spectateurs au plus, refus possible dans les Réglages.
 - Pages légales et RGPD : pied de page (mentions légales, CGU, confidentialité, cookies), case « 15 ans ou plus + CGU » à l'inscription, suppression de compte dans les Réglages, mention Glicko-2 retirée de l'interface.
-
-### Terminé sur des branches, en attente de l'accord de l'utilisateur pour fusionner
-Branches empilées `non-classe` → `amis` → `saisons` → `matchs-en-direct` (fusionner la dernière dans `main` apporte tout). Tests : 45 unitaires, 35 d'intégration, 22 E2E, build OK.
+- Tests au moment de la dernière fusion : 45 unitaires, 35 d'intégration, 22 E2E, build OK.
 - **Mode non classé** : `Match.ranked`, file séparée (appariement par cote), aucune cote ni statistique modifiée, mention « Non classé » partout.
 - **Amis** : demandes par pseudo, présence (vert en ligne / orange en match / gris hors ligne), bouton « Regarder » vers le match d'un ami, messages privés persistants avec non-lus, défi en non classé.
 - **Saisons** : bouton admin « Terminer la saison et réinitialiser le classement » ; classement final archivé et consultable.
 - **Matchs en direct** : cote moyenne, temps restant, tri.
 
 ### Reste à faire
-- Fusionner les branches ci-dessus (avec l'accord de l'utilisateur), puis redéployer le serveur (spectateurs, pages légales et ces nouveautés ; 4 migrations) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons et la nouvelle liste des matchs en direct (4 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
