@@ -1,9 +1,10 @@
 "use client";
 
 import { JUDGE_EXTENSIONS_MIN, type MatchOutcome, type PublicMatch, STARTING_LP } from "@ygo/shared";
-import { Clock, Gavel, Loader2, Timer } from "lucide-react";
+import { Clock, Gavel, Loader2, Mic, MicOff, Timer } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MatchChat } from "@/components/match-chat";
 import { Button } from "@/components/ui/button";
@@ -21,8 +22,10 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const now = useServerClock(offset);
+  const router = useRouter();
+  const mic = useJudgeMic();
   // Appelé avant la jonction à la salle : l'écoute des offres vidéo est en place quand les joueurs l'envoient.
-  const feeds = useSpectatorFeeds({ socket, connected, matchId, enabled: true });
+  const feeds = useSpectatorFeeds({ socket, connected, matchId, enabled: true, micTrack: mic.track });
 
   useEffect(() => {
     if (!connected) return;
@@ -47,6 +50,18 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
     ),
   );
 
+  // Fin de l'appel pris par ce judge (clôture, ou match terminé) : retour au tableau des appels.
+  const call = match?.judgeCall ?? null;
+  const mine = call?.status === "TAKEN" && call.judgeId === userId;
+  const wasMine = useRef(false);
+  useEffect(() => {
+    if (wasMine.current && !mine) {
+      toast.info(t("judge.room.callEnded"));
+      router.push("/judge");
+    }
+    wasMine.current = mine;
+  }, [mine, router, t]);
+
   if (error) return <p className="text-destructive">{error}</p>;
   if (!match) {
     return (
@@ -56,8 +71,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
     );
   }
 
-  const call = match.judgeCall;
-  const canAct = isAdmin || (call?.status === "TAKEN" && call.judgeId === userId);
+  const canAct = isAdmin || mine;
   const deadline = match.status === "IN_PROGRESS" ? match.endsAt : match.phaseDeadline;
   const remaining = deadline ? new Date(deadline).getTime() - now : null;
 
@@ -88,10 +102,61 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
             <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
           ))}
         </div>
-        <MatchChat socket={socket} connected={connected} matchId={matchId} userId={userId} judgeCall={call} />
+        <div className="flex flex-col gap-4">
+          {canAct && <MicControl mic={mic} />}
+          <MatchChat socket={socket} connected={connected} matchId={matchId} userId={userId} judgeCall={call} />
+        </div>
       </div>
 
       <JudgeTools match={match} canAct={canAct} socket={socket} />
+    </div>
+  );
+}
+
+type JudgeMic = ReturnType<typeof useJudgeMic>;
+
+/** Micro du judge : demandé au premier clic, coupé ou rétabli ensuite (la piste reste branchée, seulement muette). */
+function useJudgeMic() {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [error, setError] = useState(false);
+  const track = stream?.getAudioTracks()[0] ?? null;
+
+  useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream]);
+
+  async function enable() {
+    try {
+      setError(false);
+      setStream(await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }));
+      setMuted(false);
+    } catch {
+      setError(true);
+    }
+  }
+  function toggle() {
+    const next = !muted;
+    for (const audio of stream?.getAudioTracks() ?? []) audio.enabled = !next;
+    setMuted(next);
+  }
+  return { track, muted, error, enable, toggle };
+}
+
+function MicControl({ mic }: { mic: JudgeMic }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+      {mic.track ? (
+        <Button variant={mic.muted ? "destructive" : "default"} onClick={mic.toggle}>
+          {mic.muted ? <MicOff /> : <Mic />} {mic.muted ? t("judge.room.micUnmute") : t("judge.room.micMute")}
+        </Button>
+      ) : (
+        <Button onClick={() => void mic.enable()}>
+          <Mic /> {t("judge.room.micOn")}
+        </Button>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {mic.error ? t("judge.room.micError") : mic.track && !mic.muted ? t("judge.room.micLive") : t("judge.room.micText")}
+      </p>
     </div>
   );
 }

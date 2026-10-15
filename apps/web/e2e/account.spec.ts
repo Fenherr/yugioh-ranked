@@ -1,7 +1,7 @@
 // Réglages du compte : changement de pseudo (mots interdits, disponibilité, délai) et de mot de passe ;
 // liste des mots interdits gérée par l'admin. Utilise un compte jetable.
 
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { adminPage, removeForbiddenWord, temporaryAccount } from "./helpers";
 
 test("changer de pseudo : mots interdits refusés, pseudo pris, puis un changement par mois", async ({ browser, baseURL }) => {
@@ -82,6 +82,17 @@ test("changer de mot de passe : ancien mot de passe vérifié, nouveau utilisabl
   }
 });
 
+/**
+ * Champ contrôlé : en dev, une saisie faite avant l'hydratation (ou juste avant une recompilation qui
+ * recharge la page) est perdue ; on la refait jusqu'à ce que le bouton associé s'active.
+ */
+async function fillUntilEnabled(field: Locator, value: string, button: Locator) {
+  await expect(async () => {
+    await field.fill(value);
+    await expect(button).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+}
+
 test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis retiré", async ({ browser, baseURL }) => {
   const word = "dragonnoir";
   await removeForbiddenWord(word);
@@ -89,23 +100,20 @@ test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis 
   const { page } = admin;
   try {
     await page.goto("/admin/words");
-    // Champ contrôlé : une saisie faite avant l'hydratation de la page serait ignorée, on la refait si besoin.
-    await expect(async () => {
-      await page.getByLabel("Pseudo à tester").fill("Le_DragonNoir");
-      await expect(page.getByRole("button", { name: "Tester" })).toBeEnabled({ timeout: 1_000 });
-    }).toPass();
+    const add = page.getByRole("button", { name: "Ajouter" });
+    await fillUntilEnabled(page.getByLabel("Pseudo à tester"), "Le_DragonNoir", page.getByRole("button", { name: "Tester" }));
     await page.getByRole("button", { name: "Tester" }).click();
     await expect(page.getByRole("status")).toHaveText("Accepté.");
 
-    await page.getByLabel("Mot à interdire").fill("DragonNoir");
-    await page.getByRole("button", { name: "Ajouter" }).click();
+    await fillUntilEnabled(page.getByLabel("Mot à interdire"), "DragonNoir", add);
+    await add.click();
     await expect(page.getByText("« dragonnoir » est désormais interdit dans les pseudos.")).toBeVisible();
     await page.getByRole("button", { name: "Tester" }).click();
     await expect(page.getByRole("status")).toHaveText("Refusé : contient « dragonnoir ».");
 
     // Un mot de la liste intégrée n'est pas ajouté en double.
-    await page.getByLabel("Mot à interdire").fill("Konami");
-    await page.getByRole("button", { name: "Ajouter" }).click();
+    await fillUntilEnabled(page.getByLabel("Mot à interdire"), "Konami", add);
+    await add.click();
     await expect(page.getByText("Ce mot fait déjà partie de la liste intégrée.")).toBeVisible();
 
     // Inscription refusée avec ce mot.

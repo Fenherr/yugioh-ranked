@@ -49,7 +49,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 
 **WebRTC** (P2P, pas de serveur média)
 - `apps/web/src/lib/peer.ts` : connexion duel joueur ↔ joueur. « Perfect negotiation » : player1 est l'offreur (non poli), handshake `hello`, signaux traités en série, offres renvoyées dédoublonnées par la ligne SDP `o=`, recréation de la connexion par « génération » (retour de l'adversaire, échec durable).
-- `apps/web/src/lib/spectate.ts` : vidéo joueur → judges / spectateurs (canal `spectate`). Le joueur offre toujours, le spectateur répond seulement ; les signaux portent un tag `session` pour ignorer ceux d'une ancienne connexion. Spectateurs : 5 au plus, débit réduit (`SPECTATOR_MAX_BITRATE`) ; judges en pleine qualité.
+- `apps/web/src/lib/spectate.ts` : vidéo joueur → judges / spectateurs (canal `spectate`). Le joueur offre toujours, le spectateur répond seulement ; les signaux portent un tag `session` pour ignorer ceux d'une ancienne connexion. Avec un judge, l'audio est `sendrecv` (transceiver `recvonly` ajouté si le joueur n'a pas de micro) : le judge attache son micro dans sa réponse puis le remplace / coupe (`replaceTrack`, `track.enabled`) sans renégocier ; le joueur joue la voix via `components/judge-voice.tsx`. Spectateurs : 5 au plus, débit réduit (`SPECTATOR_MAX_BITRATE`) ; judges en pleine qualité.
 - Toute modification WebRTC se valide en relançant les E2E plusieurs fois (historiquement flaky).
 
 ## Pièges
@@ -80,6 +80,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Matchs en direct** : cote moyenne, temps restant, tri.
 - **Réglages du compte** : changement de pseudo (1 fois / 30 jours, mots interdits), de mot de passe (ou ajout pour les comptes Discord / Google) ; liste de mots interdits gérée par l'admin (Administration → Mots interdits).
 - **Langues** : FR, EN, DE, ES, IT, PT, NL, PL ; sélecteur dans le pied de page et les Réglages.
+- **Micro du judge** (branche `judge-micro`, en attente de fusion) : le judge qui a pris l'appel peut parler aux deux joueurs ; à la fin de son appel (clôture ou fin du match), il revient au tableau des appels.
 
 ### Reste à faire
 - Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (5 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).

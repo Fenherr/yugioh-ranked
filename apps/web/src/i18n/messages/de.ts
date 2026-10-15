@@ -632,6 +632,13 @@ export const de: Messages = {
       decision: "Entscheidung über das Match",
       decisionConfirm: "{label}: Das Match endet und die Wertungen werden aktualisiert. Bestätigen?",
       decided: "Entscheidung gespeichert.",
+      micOn: "Mein Mikrofon einschalten",
+      micMute: "Mein Mikrofon stummschalten",
+      micUnmute: "Mein Mikrofon wieder einschalten",
+      micText: "Schalte dein Mikrofon ein, um mit beiden Spielern zu sprechen; du kannst es jederzeit stummschalten.",
+      micLive: "Beide Spieler hören dich.",
+      micError: "Mikrofon nicht verfügbar: Erlaube es in den Browsereinstellungen.",
+      callEnded: "Ruf beendet: zurück zur Übersicht der Rufe.",
     },
   },
 };

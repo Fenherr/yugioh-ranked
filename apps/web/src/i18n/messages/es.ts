@@ -632,6 +632,13 @@ export const es: Messages = {
       decision: "Decisión sobre el duelo",
       decisionConfirm: "{label}: el duelo termina y las puntuaciones se actualizan. ¿Confirmar?",
       decided: "Decisión registrada.",
+      micOn: "Activar mi micro",
+      micMute: "Silenciar mi micro",
+      micUnmute: "Reactivar mi micro",
+      micText: "Activa tu micro para hablar con los dos jugadores; puedes silenciarlo en cualquier momento.",
+      micLive: "Los dos jugadores te oyen.",
+      micError: "Micro no disponible: permítelo en los ajustes del navegador.",
+      callEnded: "Llamada terminada: vuelta al panel de llamadas.",
     },
   },
 };

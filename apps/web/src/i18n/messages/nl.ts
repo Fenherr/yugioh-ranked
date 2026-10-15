@@ -632,6 +632,13 @@ export const nl: Messages = {
       decision: "Beslissing over het duel",
       decisionConfirm: "{label}: het duel eindigt en de ratings worden bijgewerkt. Bevestigen?",
       decided: "Beslissing opgeslagen.",
+      micOn: "Mijn microfoon aanzetten",
+      micMute: "Mijn microfoon dempen",
+      micUnmute: "Mijn microfoon weer aanzetten",
+      micText: "Zet je microfoon aan om met beide spelers te praten; je kunt hem altijd dempen.",
+      micLive: "Beide spelers horen je.",
+      micError: "Microfoon niet beschikbaar: sta hem toe in de browserinstellingen.",
+      callEnded: "Oproep beëindigd: terug naar het overzicht van oproepen.",
     },
   },
 };

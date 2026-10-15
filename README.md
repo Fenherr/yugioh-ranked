@@ -69,7 +69,7 @@ Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre 
 
 - **Nommer un judge** : Administration → Joueurs → « Nommer judge ». Les administrateurs sont judges d'office.
 - **Tableau des appels** (`/judge`, lien « Judge » dans l'en-tête) : mis à jour en direct, avec notification des nouveaux appels.
-- **Salle d'arbitrage** : le judge voit les deux terrains en direct (sans caméra ni micro de son côté), les PV et les manches, et dispose d'outils : temps additionnel (+1, +3, +5 min, 15 min au plus par match), correction des PV et des manches, perte de manche, décision sur le match (avec mise à jour des cotes), clôture de l'appel.
+- **Salle d'arbitrage** : le judge voit et entend les deux terrains en direct (sans caméra de son côté), les PV et les manches. Il peut **parler aux deux joueurs** (« Activer mon micro », coupable à tout moment) et dispose d'outils : temps additionnel (+1, +3, +5 min, 15 min au plus par match), correction des PV et des manches, perte de manche, décision sur le match (avec mise à jour des cotes), clôture de l'appel. Quand l'appel qu'il a pris se termine (clôture ou fin du match), il revient automatiquement au tableau des appels.
 - Seul le judge qui a pris l'appel (ou un administrateur) peut agir ; les autres judges peuvent observer. Chaque action est annoncée dans le chat et tracée dans le journal du match (visible dans l'administration, avec la transcription du chat).
 
 ## Spectateurs

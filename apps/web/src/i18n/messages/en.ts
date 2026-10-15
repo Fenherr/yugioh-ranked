@@ -632,6 +632,13 @@ export const en: Messages = {
       decision: "Match decision",
       decisionConfirm: "{label}: the match ends and ratings are updated. Confirm?",
       decided: "Decision recorded.",
+      micOn: "Turn on my mic",
+      micMute: "Mute my mic",
+      micUnmute: "Unmute my mic",
+      micText: "Turn on your mic to talk to both players; you can mute it at any time.",
+      micLive: "Both players can hear you.",
+      micError: "Mic unavailable: allow it in your browser settings.",
+      callEnded: "Call ended: back to the call board.",
     },
   },
 };

@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { JudgeVoices } from "@/components/judge-voice";
 import { MatchChat } from "@/components/match-chat";
 import { useT } from "@/i18n/client";
 import { useLocalMedia } from "@/lib/media";
@@ -162,6 +163,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
 
   return (
     <div className="flex flex-col gap-6">
+      <JudgeVoices streams={uplink.judgeVoices} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">

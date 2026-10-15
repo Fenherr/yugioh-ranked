@@ -6,6 +6,17 @@ import { expectRemoteVideoPlaying, judgePage, matchDuelists, ratingOf, readyBoth
 
 const normalize = (text: string | null) => (text ?? "").replace(/\s/g, "");
 
+/** Le joueur reçoit-il la voix du judge (piste audio active, alimentée par le micro simulé de Chromium) ? */
+async function hearsJudge(page: Page) {
+  return page.locator("audio[data-judge-voice]").evaluateAll((audios) =>
+    audios.some((a) =>
+      ((a as HTMLAudioElement).srcObject as MediaStream | null)
+        ?.getAudioTracks()
+        .some((track) => track.readyState === "live" && !track.muted),
+    ),
+  );
+}
+
 /** Les deux flux vidéo de la salle d'arbitrage reçoivent-ils des images ? */
 async function judgeSeesBothFeeds(page: Page) {
   return page.locator("video").evaluateAll((videos) =>
@@ -36,6 +47,13 @@ test("appel à un judge : chat à trois, vidéo des deux terrains et décisions 
   await expect.poll(() => judgeSeesBothFeeds(judge.page), { message: "vidéos des deux joueurs chez le judge" }).toBe(true);
   for (const page of [p1, p2]) await expectRemoteVideoPlaying(page, "vidéo du duel après l'arrivée du judge");
   await expect(p1.getByText("Un judge observe le match.")).toHaveCount(0); // l'appel en cours s'affiche à la place
+
+  // Le judge active son micro : les deux joueurs l'entendent ; il peut le couper.
+  await judge.page.getByRole("button", { name: "Activer mon micro" }).click();
+  await expect(judge.page.getByText("Les deux joueurs vous entendent.")).toBeVisible();
+  for (const page of [p1, p2]) await expect.poll(() => hearsJudge(page), { message: "voix du judge chez le joueur" }).toBe(true);
+  await judge.page.getByRole("button", { name: "Couper mon micro" }).click();
+  await expect(judge.page.getByRole("button", { name: "Rétablir mon micro" })).toBeVisible();
 
   // Chat à trois.
   await p1.getByLabel("Message").fill("Il a activé Pot of Greed deux fois ce tour-ci.");
@@ -73,6 +91,34 @@ test("appel à un judge : chat à trois, vidéo des deux terrains et décisions 
   await expect(p2.getByText("Défaite", { exact: true })).toBeVisible();
   expect(await ratingOf(TEST_PLAYERS[0])).toBeGreaterThan(1500);
   await expect(p1.getByText("Match terminé : l'appel au judge est clôturé.")).toBeVisible();
+  // L'appel est terminé : le judge revient au tableau des appels.
+  await expect(judge.page).toHaveURL(/\/judge$/);
+
+  await Promise.all([judge.close(), duel.close()]);
+});
+
+test("le judge clôture l'appel : il quitte le match, les joueurs continuent", async ({ browser, baseURL }) => {
+  const duel = await matchDuelists(browser, baseURL!);
+  const { p1, p2 } = duel;
+  await readyBoth(duel);
+  const judge = await judgePage(browser, baseURL!);
+
+  await p2.getByRole("button", { name: "Appeler un judge" }).click();
+  await judge.page.goto("/judge");
+  await judge.page
+    .getByRole("listitem")
+    .filter({ hasText: "testeur1 vs testeur2" })
+    .getByRole("button", { name: "Prendre l'appel" })
+    .click();
+  await judge.page.waitForURL(/\/judge\/matches\//);
+
+  await judge.page.getByRole("button", { name: "Clôturer l'appel" }).click();
+  await expect(judge.page).toHaveURL(/\/judge$/);
+  await expect(judge.page.getByText("Appel terminé : retour au tableau des appels.")).toBeVisible();
+  // Le match continue ; un nouvel appel reste possible.
+  await expect(p1.getByText("Le judge a clôturé l'appel. Le chat reste ouvert.")).toBeVisible();
+  await expect(p1.getByRole("heading", { name: "Duel en cours" })).toBeVisible();
+  await expect(p1.getByRole("button", { name: "Appeler un judge" })).toBeVisible();
 
   await Promise.all([judge.close(), duel.close()]);
 });

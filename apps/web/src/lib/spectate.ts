@@ -6,6 +6,8 @@ import type { RealtimeSocket } from "./realtime";
 
 // Vidéo des joueurs vers les judges et les spectateurs. Schéma simple et sans collision : le joueur fait
 // toujours l'offre, le judge ne fait que répondre (sa connexion naît à la réception de l'offre).
+// Avec un judge, l'audio est bidirectionnel : le judge peut répondre avec son micro, sans renégociation
+// (il attache sa piste au transceiver audio de l'offre, puis la remplace ou la coupe à volonté).
 
 type PeerPayload = { matchId: string; userId: string; present: boolean; role: RoomRole };
 type Viewer = { session: number; role: "judge" | "spectator" };
@@ -44,6 +46,8 @@ export function useSpectatorUplink({
 }) {
   // viewerId → session (incrémentée à chaque arrivée pour repartir d'une connexion neuve) et rôle
   const [viewers, setViewers] = useState<Record<string, Viewer>>({});
+  // Voix de chaque judge (jamais celle d'un spectateur, qui n'envoie rien).
+  const [judgeVoices, setJudgeVoices] = useState<Record<string, MediaStream>>({});
   const iceServers = useIceServers(socket, connected, enabled);
   // `tag` : identifiant de la connexion, joint à chaque signal ; le spectateur le renvoie dans ses réponses.
   const peers = useRef(new Map<string, { pc: RTCPeerConnection; session: number; tag: string }>());
@@ -99,6 +103,12 @@ export function useSpectatorUplink({
       if (active[viewerId]?.session !== peer.session) {
         peer.pc.close();
         peers.current.delete(viewerId);
+        setJudgeVoices((voices) => {
+          if (!(viewerId in voices)) return voices;
+          const next = { ...voices };
+          delete next[viewerId];
+          return next;
+        });
       }
     }
     for (const [viewerId, { session, role }] of Object.entries(active)) {
@@ -110,14 +120,22 @@ export function useSpectatorUplink({
         peers.current.set(viewerId, { pc, session, tag });
         const send = (signal: RtcSignal) =>
           socket.emit("rtc:signal", { matchId, signal: { ...signal, session: tag } as RtcSignal, channel: "spectate", to: viewerId });
-        for (const track of streamRef.current.getTracks()) {
+        const stream = streamRef.current;
+        for (const track of stream.getTracks()) {
           // Spectateurs : vidéo allégée (débit plafonné, résolution réduite) ; judges : pleine qualité.
           const lighter = role === "spectator" && track.kind === "video";
           pc.addTransceiver(track, {
-            direction: "sendonly",
-            streams: [streamRef.current],
+            direction: role === "judge" && track.kind === "audio" ? "sendrecv" : "sendonly",
+            streams: [stream],
             ...(lighter && { sendEncodings: [{ maxBitrate: SPECTATOR_MAX_BITRATE, scaleResolutionDownBy: 1.5 }] }),
           });
+        }
+        if (role === "judge") {
+          // Joueur sans micro : il doit tout de même pouvoir entendre le judge.
+          if (stream.getAudioTracks().length === 0) pc.addTransceiver("audio", { direction: "recvonly" });
+          pc.ontrack = ({ track }) => {
+            if (track.kind === "audio") setJudgeVoices((voices) => ({ ...voices, [viewerId]: new MediaStream([track]) }));
+          };
         }
         pc.onicecandidate = ({ candidate }) => send({ kind: "candidate", candidate: candidate?.toJSON() ?? null });
         await pc.setLocalDescription();
@@ -149,21 +167,31 @@ export function useSpectatorUplink({
   return {
     watchingJudges: all.filter((v) => v.role === "judge").length,
     spectators: all.filter((v) => v.role === "spectator").length,
+    judgeVoices: Object.values(judgeVoices),
   };
 }
 
-/** Côté judge : reçoit la vidéo de chaque joueur (une connexion par joueur, créée à réception de son offre). */
+/** Transceiver audio d'une connexion (celui qui porte la voix du joueur et, en retour, celle du judge). */
+const audioTransceiver = (pc: RTCPeerConnection) => pc.getTransceivers().find((t) => t.receiver.track.kind === "audio");
+
+/**
+ * Côté judge : reçoit la vidéo de chaque joueur (une connexion par joueur, créée à réception de son offre)
+ * et lui envoie son micro (`micTrack`, null tant qu'il n'est pas activé).
+ */
 export function useSpectatorFeeds({
   socket,
   connected,
   matchId,
   enabled,
+  micTrack = null,
 }: {
   socket: RealtimeSocket;
   connected: boolean;
   matchId: string;
   enabled: boolean;
+  micTrack?: MediaStreamTrack | null;
 }) {
+  const micRef = useRef(micTrack);
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const iceServers = useIceServers(socket, connected, enabled);
   const peers = useRef(new Map<string, RTCPeerConnection>());
@@ -199,6 +227,12 @@ export function useSpectatorFeeds({
         pc.ontrack = ({ streams: [stream], track }) =>
           setStreams((all) => ({ ...all, [from]: stream ?? new MediaStream([track]) }));
         await pc.setRemoteDescription(signal.description);
+        // Canal de retour pour la voix du judge, ouvert d'emblée : le micro s'y branche plus tard sans renégocier.
+        const audio = audioTransceiver(pc);
+        if (audio) {
+          audio.direction = "sendrecv";
+          await audio.sender.replaceTrack(micRef.current);
+        }
         await pc.setLocalDescription();
         send({ kind: "description", description: pc.localDescription!.toJSON() });
       } else if (signal.kind === "candidate") {
@@ -228,6 +262,15 @@ export function useSpectatorFeeds({
       current.clear();
     };
   }, [socket, matchId, enabled, iceServers]);
+
+  // Micro activé, changé ou retiré : remplacé sur toutes les connexions en cours.
+  useEffect(() => {
+    micRef.current = micTrack;
+    for (const pc of peers.current.values()) {
+      const audio = audioTransceiver(pc);
+      if (audio?.direction === "sendrecv") void audio.sender.replaceTrack(micTrack).catch(() => {});
+    }
+  }, [micTrack]);
 
   return streams;
 }

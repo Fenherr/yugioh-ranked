@@ -121,6 +121,8 @@ export class JudgeService {
     });
     if (count > 0) {
       await this.system(matchId, "Match terminé : l'appel au judge est clôturé.");
+      // L'état diffusé à la fin du match contenait encore l'appel : on le rediffuse, appel clos.
+      await this.deps.refreshMatch(matchId);
       await this.publish();
     }
   }

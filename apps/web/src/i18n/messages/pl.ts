@@ -656,6 +656,13 @@ export const pl: Messages = {
       decision: "Decyzja o pojedynku",
       decisionConfirm: "{label}: pojedynek się kończy, a rankingi zostaną zaktualizowane. Potwierdzić?",
       decided: "Decyzja zapisana.",
+      micOn: "Włącz mój mikrofon",
+      micMute: "Wycisz mój mikrofon",
+      micUnmute: "Przywróć mój mikrofon",
+      micText: "Włącz mikrofon, aby rozmawiać z obydwoma graczami; możesz go wyciszyć w każdej chwili.",
+      micLive: "Obaj gracze cię słyszą.",
+      micError: "Mikrofon niedostępny: zezwól na niego w ustawieniach przeglądarki.",
+      callEnded: "Wezwanie zakończone: powrót do listy wezwań.",
     },
   },
 };

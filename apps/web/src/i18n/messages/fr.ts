@@ -633,6 +633,13 @@ export const fr = {
       decision: "Décision sur le match",
       decisionConfirm: "{label} : le match se termine et les cotes sont mises à jour. Confirmer ?",
       decided: "Décision enregistrée.",
+      micOn: "Activer mon micro",
+      micMute: "Couper mon micro",
+      micUnmute: "Rétablir mon micro",
+      micText: "Activez votre micro pour parler aux deux joueurs ; vous pourrez le couper à tout moment.",
+      micLive: "Les deux joueurs vous entendent.",
+      micError: "Micro inaccessible : autorisez-le dans les réglages du navigateur.",
+      callEnded: "Appel terminé : retour au tableau des appels.",
     },
   },
 };
