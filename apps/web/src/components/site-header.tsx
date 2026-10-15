@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { FriendsPanel } from "@/components/friends/friends-panel";
 import { signOut, useSession } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/site";
 
@@ -38,6 +39,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <JudgeLink />
+          <Friends />
           <UserArea />
         </div>
       </div>
@@ -54,6 +56,13 @@ function JudgeLink() {
       <Gavel className="text-primary" /> <span className="max-sm:hidden">Judge</span>
     </Link>
   );
+}
+
+function Friends() {
+  const { data: session } = useSession();
+  // Réservé aux joueurs ayant choisi leur pseudo (les amis se trouvent par pseudo).
+  if (!session?.user.username) return null;
+  return <FriendsPanel userId={session.user.id} />;
 }
 
 function UserArea() {

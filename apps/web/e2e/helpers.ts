@@ -115,6 +115,36 @@ async function signedInPage(context: BrowserContext, player: TestAccount, baseUR
 
 export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
 
+/** Navigateur isolé, connecté avec l'un des deux comptes joueurs de test. */
+export async function playerPage(browser: Browser, baseURL: string, index: 0 | 1) {
+  await ensureAccount(baseURL, TEST_PLAYERS[index]);
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  return { page: await signedInPage(context, TEST_PLAYERS[index], baseURL), close: () => context.close() };
+}
+
+/** Supprime amitiés et messages privés des comptes de test. */
+export async function resetFriends() {
+  await withDb(async (db) => {
+    const emails = [...TEST_PLAYERS, TEST_SPECTATOR].map((p) => p.email);
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM "user" WHERE email = ANY($1)`, [emails]);
+    const ids = rows.map((r) => r.id);
+    await db.query(`DELETE FROM direct_message WHERE "senderId" = ANY($1) OR "recipientId" = ANY($1)`, [ids]);
+    await db.query(`DELETE FROM friendship WHERE "requesterId" = ANY($1) OR "addresseeId" = ANY($1)`, [ids]);
+  });
+}
+
+/** Rend deux comptes de test amis directement en base. */
+export async function makeFriends(a: TestAccount, b: TestAccount) {
+  await withDb(async (db) => {
+    const { rows } = await db.query<{ id: string; email: string }>(`SELECT id, email FROM "user" WHERE email = ANY($1)`, [[a.email, b.email]]);
+    const id = (email: string) => rows.find((r) => r.email === email)!.id;
+    await db.query(
+      `INSERT INTO friendship (id, "requesterId", "addresseeId", status, "acceptedAt") VALUES ($1, $2, $3, 'ACCEPTED', now())`,
+      [`e2e-${Date.now()}`, id(a.email), id(b.email)],
+    );
+  });
+}
+
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
 export async function matchDuelists(browser: Browser, baseURL: string, { ranked = true } = {}): Promise<Duelists> {
   await resetTestPlayers(baseURL);

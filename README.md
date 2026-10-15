@@ -30,6 +30,16 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 
 Page « Jouer » : « Duel classé » ou « Duel non classé ». Le non classé utilise une file séparée (appariement par cote quand même, pour des matchs équilibrés) et suit les mêmes règles (Bo3, chronos, déclaration / confirmation), mais ne modifie ni la cote, ni les victoires / défaites, ni les statistiques de dé. Il apparaît dans l'historique du profil avec la mention « Non classé ». Bot : `--unranked`.
 
+## Amis
+
+Bouton « Amis » dans l'en-tête (joueurs ayant choisi leur pseudo) : panneau latéral avec la liste d'amis et les demandes.
+
+- **Ajout par pseudo**, acceptation ou refus par l'autre joueur (100 amis et demandes au plus).
+- **Présence en direct** : rond vert (en ligne), orange (en match), gris (hors ligne).
+- **Regarder** le match d'un ami (mêmes règles que les spectateurs : refus des joueurs, 5 places).
+- **Messages privés** entre amis, conservés, avec compteur de non-lus et notification.
+- **Défier** un ami connecté en duel non classé (valable 1 minute) : s'il accepte, les deux joueurs arrivent dans la salle du match.
+
 ## Administration
 
 Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs à l'inscription (menu utilisateur → « Administration », ou `/admin`).
@@ -95,7 +105,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, duel non classé, amis (trois navigateurs : demande, présence, messages, défi, regarder) |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

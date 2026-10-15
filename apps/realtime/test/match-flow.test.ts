@@ -673,3 +673,101 @@ describe("spectateurs", () => {
     expect(await extra.emitWithAck("match:join", { matchId })).toMatchObject({ ok: true });
   });
 });
+
+describe("amis : demandes, présence, messages privés et défis", () => {
+  const usernameOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { username: true } })).username!;
+  const snapshot = async (client: Client) => {
+    const response = await client.emitWithAck("friends:list");
+    if (!response.ok) throw new Error(response.error);
+    return response.data;
+  };
+  const changed = (client: Client) => new Promise<void>((resolve) => client.once("friends:changed", () => resolve()));
+
+  /** Deux joueurs connectés et amis. */
+  async function friendsPair() {
+    const ids = [await createPlayer(), await createPlayer()];
+    const [a, b] = await Promise.all(ids.map(connect));
+    const notified = changed(b);
+    expect(await a.emitWithAck("friends:request", { username: await usernameOf(ids[1]) })).toEqual({ ok: true, data: undefined });
+    await notified;
+    expect((await snapshot(b)).requests).toEqual([expect.objectContaining({ id: ids[0], direction: "incoming" })]);
+    expect((await snapshot(a)).requests).toEqual([expect.objectContaining({ id: ids[1], direction: "outgoing" })]);
+    expect(await b.emitWithAck("friends:respond", { userId: ids[0], accept: true })).toMatchObject({ ok: true });
+    return { a, b, aId: ids[0], bId: ids[1] };
+  }
+
+  it("demande par pseudo, acceptation, présence en ligne puis hors ligne", async () => {
+    const { a, b, aId, bId } = await friendsPair();
+    const list = await snapshot(a);
+    expect(list.requests).toEqual([]);
+    expect(list.friends).toEqual([expect.objectContaining({ id: bId, presence: "ONLINE", matchId: null })]);
+
+    expect(await a.emitWithAck("friends:request", { username: await usernameOf(bId) })).toMatchObject({ ok: false, error: "ALREADY_FRIENDS" });
+    expect(await a.emitWithAck("friends:request", { username: "personne-inconnue" })).toMatchObject({ ok: false, error: "USER_NOT_FOUND" });
+    expect(await a.emitWithAck("friends:request", { username: await usernameOf(aId) })).toMatchObject({ ok: false, error: "FRIEND_SELF" });
+
+    const offline = changed(a);
+    b.disconnect();
+    await offline;
+    expect((await snapshot(a)).friends[0]).toMatchObject({ id: bId, presence: "OFFLINE" });
+  });
+
+  it("messages privés : diffusion, non lus, réservés aux amis", async () => {
+    const { a, b, aId, bId } = await friendsPair();
+    const received = new Promise<string>((resolve) => b.once("dm:message", (m) => resolve(m.body)));
+    const sent = await a.emitWithAck("dm:send", { userId: bId, body: "  Salut !  " });
+    expect(sent).toMatchObject({ ok: true, data: { fromId: aId, toId: bId, body: "Salut !" } });
+    expect(await received).toBe("Salut !");
+    expect((await snapshot(b)).friends[0].unread).toBe(1);
+
+    const history = await b.emitWithAck("dm:history", { userId: aId });
+    expect(history).toMatchObject({ ok: true, data: [{ body: "Salut !" }] });
+    expect((await snapshot(b)).friends[0].unread).toBe(0);
+
+    expect(await a.emitWithAck("dm:send", { userId: bId, body: "   " })).toMatchObject({ ok: false, error: "MESSAGE_INVALID" });
+    const stranger = await connect(await createPlayer());
+    expect(await stranger.emitWithAck("dm:send", { userId: bId, body: "Coucou" })).toMatchObject({ ok: false, error: "NOT_FRIENDS" });
+
+    expect(await a.emitWithAck("friends:remove", { userId: bId })).toMatchObject({ ok: true });
+    expect(await b.emitWithAck("dm:send", { userId: aId, body: "Encore là ?" })).toMatchObject({ ok: false, error: "NOT_FRIENDS" });
+  });
+
+  it("défi accepté → match non classé ; l'ami apparaît en match et peut être regardé", async () => {
+    const { a, b, aId, bId } = await friendsPair();
+    const challenged = new Promise((resolve) => b.once("challenge:received", resolve));
+    expect(await a.emitWithAck("challenge:send", { userId: bId })).toMatchObject({ ok: true, data: { fromId: aId, toId: bId } });
+    expect(await challenged).toMatchObject({ fromId: aId });
+
+    const closed = new Promise<{ reason: string; matchId?: string }>((resolve) => a.once("challenge:closed", resolve));
+    const accepted = await b.emitWithAck("challenge:respond", { userId: aId, accept: true });
+    if (!accepted.ok || !accepted.data.matchId) throw new Error("défi non accepté");
+    const matchId = accepted.data.matchId;
+    expect(await closed).toEqual({ fromId: aId, toId: bId, reason: "ACCEPTED", matchId });
+    // Un défi ne s'accepte qu'une fois.
+    expect(await b.emitWithAck("challenge:respond", { userId: aId, accept: true })).toMatchObject({ ok: false, error: "CHALLENGE_EXPIRED" });
+
+    const joined = await a.emitWithAck("match:join", { matchId });
+    expect(joined.ok && joined.data.ranked).toBe(false);
+    expect(joined.ok && joined.data.players[0].id).toBe(aId);
+
+    // Un ami commun voit les deux en match, et peut regarder.
+    const watcherId = await createPlayer();
+    await prisma.friendship.create({ data: { requesterId: watcherId, addresseeId: aId, status: "ACCEPTED" } });
+    const watcher = await connect(watcherId);
+    expect((await snapshot(watcher)).friends[0]).toMatchObject({ id: aId, presence: "IN_MATCH", matchId, spectate: "OK" });
+    expect(await b.emitWithAck("challenge:send", { userId: aId })).toMatchObject({ ok: false, error: "IN_MATCH" });
+  });
+
+  it("défi refusé, et défi impossible vers un ami hors ligne", async () => {
+    const { a, b, aId, bId } = await friendsPair();
+    await a.emitWithAck("challenge:send", { userId: bId });
+    const closed = new Promise<{ reason: string }>((resolve) => a.once("challenge:closed", resolve));
+    expect(await b.emitWithAck("challenge:respond", { userId: aId, accept: false })).toEqual({ ok: true, data: { matchId: null } });
+    expect((await closed).reason).toBe("DECLINED");
+
+    const offline = changed(a);
+    b.disconnect();
+    await offline;
+    expect(await a.emitWithAck("challenge:send", { userId: bId })).toMatchObject({ ok: false, error: "FRIEND_OFFLINE" });
+  });
+});

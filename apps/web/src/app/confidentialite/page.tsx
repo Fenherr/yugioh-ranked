@@ -56,6 +56,11 @@ export default function ConfidentialitePage() {
             <td>Permettre ou non aux autres membres de regarder vos matchs</td>
             <td>Votre choix, modifiable à tout moment dans les Réglages</td>
           </tr>
+          <tr>
+            <td>Liste d&apos;amis, demandes d&apos;ami et messages privés échangés avec vos amis</td>
+            <td>Retrouver vos amis, voir s&apos;ils sont connectés ou en match, discuter et les défier</td>
+            <td>Exécution du service</td>
+          </tr>
         </tbody>
       </table>
 
@@ -107,13 +112,17 @@ export default function ConfidentialitePage() {
           supprimez votre compte.
         </li>
         <li>Messages du chat : supprimés avec votre compte.</li>
+        <li>
+          Liste d&apos;amis et messages privés : conservés tant que votre compte existe ; supprimés avec lui (y compris
+          les messages que vos amis vous ont envoyés).
+        </li>
         <li>Sauvegardes de la base : 14 jours.</li>
       </ul>
 
       <h2>Suppression du compte</h2>
       <p>
         Le bouton « Supprimer mon compte » (Réglages) efface immédiatement votre email, votre pseudo, votre avatar, vos
-        identifiants de connexion et vos messages de chat. Vos matchs passés restent dans l&apos;historique de vos adversaires,
+        identifiants de connexion et vos messages de chat, votre liste d&apos;amis et vos messages privés. Vos matchs passés restent dans l&apos;historique de vos adversaires,
         sous la mention « Joueur supprimé », sans aucun lien avec votre identité.
       </p>
 

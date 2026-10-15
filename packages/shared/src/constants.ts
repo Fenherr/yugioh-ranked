@@ -36,3 +36,7 @@ export const MATCHMAKING = {
   windowStepEveryMs: 10_000,
   maxWindow: 500,
 } as const;
+
+/** Amis : nombre maximal (amis + demandes) et durée de validité d'un défi. */
+export const MAX_FRIENDS = 100;
+export const CHALLENGE_TTL_MS = 60_000;

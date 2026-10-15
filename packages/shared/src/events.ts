@@ -66,6 +66,15 @@ export type ActionError =
   | "MESSAGE_INVALID"
   | "SPECTATORS_FULL"
   | "SPECTATORS_DISABLED"
+  | "USER_NOT_FOUND"
+  | "FRIEND_SELF"
+  | "ALREADY_FRIENDS"
+  | "REQUEST_PENDING"
+  | "NOT_FRIENDS"
+  | "FRIENDS_LIMIT"
+  | "FRIEND_OFFLINE"
+  | "FRIEND_BUSY"
+  | "CHALLENGE_EXPIRED"
   | LiveError;
 
 export type UserRole = "user" | "judge" | "admin";
@@ -94,6 +103,39 @@ export type ChatMessage = {
 };
 
 export const CHAT_MAX_LENGTH = 500;
+
+// ─── Amis ─────────────────────────────────────────────────────────────
+
+/** En ligne (vert), en match (orange), hors ligne (gris). */
+export type FriendPresence = "ONLINE" | "IN_MATCH" | "OFFLINE";
+
+export type Friend = {
+  id: string;
+  username: string;
+  image: string | null;
+  presence: FriendPresence;
+  /** Match en cours de l'ami (si présence IN_MATCH). */
+  matchId: string | null;
+  /** Peut-on regarder son match ? (null s'il n'est pas en match) */
+  spectate: "OK" | "SPECTATORS_DISABLED" | "SPECTATORS_FULL" | null;
+  /** Messages privés non lus reçus de cet ami. */
+  unread: number;
+};
+
+export type FriendRequest = {
+  id: string;
+  username: string;
+  image: string | null;
+  /** « incoming » : à accepter ou refuser ; « outgoing » : envoyée, en attente. */
+  direction: "incoming" | "outgoing";
+};
+
+export type FriendsSnapshot = { friends: Friend[]; requests: FriendRequest[] };
+
+export type DirectMessage = { id: string; fromId: string; toId: string; body: string; createdAt: string };
+
+/** Défi en duel non classé envoyé à un ami (valable quelques dizaines de secondes). */
+export type Challenge = { fromId: string; fromName: string; toId: string; expiresAt: string };
 
 /** Appel visible dans le tableau des judges. */
 export type JudgeCallSummary = {
@@ -155,6 +197,12 @@ export interface ServerToClientEvents {
   "match:spectators": (payload: { matchId: string; count: number }) => void;
   /** Liste des appels ouverts / pris en charge, envoyée aux judges abonnés. */
   "judge:calls": (calls: JudgeCallSummary[]) => void;
+  /** Liste d'amis ou demandes modifiées (ou présence d'un ami changée) : à redemander. */
+  "friends:changed": () => void;
+  "dm:message": (message: DirectMessage) => void;
+  "challenge:received": (challenge: Challenge) => void;
+  /** Défi clos : accepté (avec le match créé), refusé, annulé par l'auteur. */
+  "challenge:closed": (payload: { fromId: string; toId: string; reason: "ACCEPTED" | "DECLINED" | "CANCELLED"; matchId?: string }) => void;
 }
 
 export type SessionSnapshot = { queue: QueueStatus; activeMatchId: string | null };
@@ -191,4 +239,16 @@ export interface ClientToServerEvents {
   "judge:set-live": (payload: { matchId: string; lp: [number, number]; games: [number, number] }, ack: Ack) => void;
   "judge:game-loss": (payload: { matchId: string; slot: 0 | 1 }, ack: Ack) => void;
   "judge:decide": (payload: { matchId: string; outcome: MatchOutcome }, ack: Ack) => void;
+  // Amis, messages privés et défis
+  "friends:list": (ack: Ack<FriendsSnapshot>) => void;
+  "friends:request": (payload: { username: string }, ack: Ack) => void;
+  "friends:respond": (payload: { userId: string; accept: boolean }, ack: Ack) => void;
+  "friends:remove": (payload: { userId: string }, ack: Ack) => void;
+  /** Conversation avec un ami (les messages reçus sont marqués lus). */
+  "dm:history": (payload: { userId: string }, ack: Ack<DirectMessage[]>) => void;
+  "dm:send": (payload: { userId: string; body: string }, ack: Ack<DirectMessage>) => void;
+  "dm:read": (payload: { userId: string }) => void;
+  "challenge:send": (payload: { userId: string }, ack: Ack<Challenge>) => void;
+  "challenge:cancel": (payload: { userId: string }) => void;
+  "challenge:respond": (payload: { userId: string; accept: boolean }, ack: Ack<{ matchId: string | null }>) => void;
 }

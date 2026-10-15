@@ -50,6 +50,10 @@ model User {
   judgeCallsOpened  JudgeCall[]   @relation("callOpenedBy")
   judgeCallsHandled JudgeCall[]   @relation("callJudge")
   chatMessages      ChatMessage[]
+  friendRequestsSent     Friendship[]    @relation("friendRequester")
+  friendRequestsReceived Friendship[]    @relation("friendAddressee")
+  directMessagesSent     DirectMessage[] @relation("dmSender")
+  directMessagesReceived DirectMessage[] @relation("dmRecipient")
 
   @@index([rating])
   @@map("user")
@@ -236,4 +240,42 @@ model ChatMessage {
 
   @@index([matchId, createdAt])
   @@map("chat_message")
+}
+
+// ─── Amis et messages privés ───────────────────────────────────────────
+
+enum FriendshipStatus {
+  PENDING  // demande envoyée par requester, en attente de addressee
+  ACCEPTED
+}
+
+// Une seule ligne par paire de joueurs (quel que soit le sens de la demande).
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String
+  addresseeId String
+  requester   User             @relation("friendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User             @relation("friendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  acceptedAt  DateTime?
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@map("friendship")
+}
+
+model DirectMessage {
+  id          String    @id @default(cuid())
+  senderId    String
+  recipientId String
+  sender      User      @relation("dmSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User      @relation("dmRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  body        String
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, readAt])
+  @@map("direct_message")
 }

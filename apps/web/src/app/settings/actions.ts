@@ -36,6 +36,8 @@ export async function deleteAccountAction(confirmation: string): Promise<{ ok: b
 
   await prisma.$transaction([
     prisma.chatMessage.deleteMany({ where: { authorId: user.id } }),
+    prisma.directMessage.deleteMany({ where: { OR: [{ senderId: user.id }, { recipientId: user.id }] } }),
+    prisma.friendship.deleteMany({ where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] } }),
     prisma.session.deleteMany({ where: { userId: user.id } }),
     prisma.account.deleteMany({ where: { userId: user.id } }),
     prisma.verification.deleteMany({ where: { identifier: { contains: user.email } } }),

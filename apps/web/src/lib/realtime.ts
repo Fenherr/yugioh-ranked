@@ -99,6 +99,15 @@ const ERRORS: Record<ActionError, string> = {
   MESSAGE_INVALID: "Message vide ou trop long.",
   SPECTATORS_FULL: "Ce match a déjà le nombre maximal de spectateurs.",
   SPECTATORS_DISABLED: "Les joueurs de ce match n'acceptent pas les spectateurs.",
+  USER_NOT_FOUND: "Aucun joueur avec ce pseudo.",
+  FRIEND_SELF: "Vous ne pouvez pas vous ajouter vous-même.",
+  ALREADY_FRIENDS: "Vous êtes déjà amis.",
+  REQUEST_PENDING: "Demande déjà envoyée, en attente de réponse.",
+  NOT_FRIENDS: "Ce joueur ne fait pas (ou plus) partie de vos amis.",
+  FRIENDS_LIMIT: "Nombre maximal d'amis atteint.",
+  FRIEND_OFFLINE: "Votre ami n'est pas connecté.",
+  FRIEND_BUSY: "Votre ami est déjà en match.",
+  CHALLENGE_EXPIRED: "Ce défi a expiré.",
 };
 
 export function actionErrorMessage(error: ActionError) {

@@ -8,7 +8,14 @@ import type {
   MatchOutcome,
   ServerToClientEvents,
 } from "@ygo/shared";
-import { isFinal, JUDGE_EXTENSIONS_MIN, MAX_SPECTATORS, type RoomRole } from "@ygo/shared";
+import {
+  type Challenge,
+  CHALLENGE_TTL_MS,
+  isFinal,
+  JUDGE_EXTENSIONS_MIN,
+  MAX_SPECTATORS,
+  type RoomRole,
+} from "@ygo/shared";
 import { prisma } from "@ygo/db";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
@@ -18,6 +25,7 @@ import type { Authenticator, AuthUser } from "./auth.ts";
 import type { RealtimeConfig } from "./config.ts";
 import { MatchService } from "./matches/service.ts";
 import { MatchTimers } from "./matches/timers.ts";
+import { FriendService, type PresenceInfo } from "./friends/service.ts";
 import { JudgeService } from "./judges/service.ts";
 import { MatchmakingQueue } from "./matchmaking/queue.ts";
 import { iceServersFor } from "./turn.ts";
@@ -30,6 +38,8 @@ type AppServer = Server<ClientToServerEvents, ServerToClientEvents, Record<strin
 const userRoom = (userId: string) => `user:${userId}`;
 const matchRoom = (matchId: string) => `match:${matchId}`;
 const JUDGES_ROOM = "judges";
+/** Statuts d'un match « en cours » pour la présence des amis et les spectateurs. */
+const LIVE_STATUSES = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"] as const;
 
 export async function createRealtimeServer(config: RealtimeConfig, authenticate: Authenticator) {
   const fastify = Fastify({ logger: false });
@@ -48,7 +58,10 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     scheduleTimer: (matchId, kind, at) => timers.schedule(matchId, kind, at),
     broadcast: (match) => {
       io.to(matchRoom(match.id)).emit("match:state", match);
-      if (isFinal(match.status)) void judges.closeForMatch(match.id).catch((error) => console.error(error));
+      if (isFinal(match.status)) {
+        void judges.closeForMatch(match.id).catch((error) => console.error(error));
+        for (const player of match.players) publishPresence(player.id);
+      }
     },
     notifyActiveMatch: (userId, matchId) =>
       io.to(userRoom(userId)).emit("session:active-match", matchId ? { matchId } : null),
@@ -71,6 +84,61 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     if (!result.ok && result.error === "TOO_EARLY") return { retryInMs: 250 };
   });
   const queue = new MatchmakingQueue(redis, config.redisPrefix);
+
+  // ─── Amis : présence, messages privés, défis ────────────────────────
+  const isOnline = (userId: string) => (io.sockets.adapter.rooms.get(userRoom(userId))?.size ?? 0) > 0;
+  const friends: FriendService = new FriendService({
+    presenceOf: async (userIds) => {
+      const live = await prisma.match.findMany({
+        where: { status: { in: [...LIVE_STATUSES] }, OR: [{ player1Id: { in: userIds } }, { player2Id: { in: userIds } }] },
+        select: {
+          id: true,
+          player1Id: true,
+          player2Id: true,
+          player1: { select: { allowSpectators: true } },
+          player2: { select: { allowSpectators: true } },
+        },
+      });
+      const result = new Map<string, PresenceInfo>();
+      for (const id of userIds) {
+        const match = live.find((m) => m.player1Id === id || m.player2Id === id);
+        if (!match) {
+          result.set(id, { presence: isOnline(id) ? "ONLINE" : "OFFLINE", matchId: null, spectate: null });
+          continue;
+        }
+        const spectate =
+          !match.player1.allowSpectators || !match.player2.allowSpectators
+            ? "SPECTATORS_DISABLED"
+            : (await spectatorsIn(match.id)).size >= MAX_SPECTATORS
+              ? "SPECTATORS_FULL"
+              : "OK";
+        result.set(id, { presence: "IN_MATCH", matchId: match.id, spectate });
+      }
+      return result;
+    },
+    notifyChanged: (userId) => io.to(userRoom(userId)).emit("friends:changed"),
+    sendMessage: (message) => io.to([userRoom(message.fromId), userRoom(message.toId)]).emit("dm:message", message),
+  });
+  /** Prévient les amis d'un joueur que sa présence a changé (connexion, déconnexion, début ou fin de match). */
+  const publishPresence = (userId: string) => {
+    void friends
+      .friendIds(userId)
+      .then((ids) => ids.forEach((id) => io.to(userRoom(id)).emit("friends:changed")))
+      .catch((error) => console.error(error));
+  };
+  const challengeKey = (fromId: string, toId: string) => `${config.redisPrefix}:challenge:${fromId}:${toId}`;
+
+  /** Crée un match et y envoie les deux joueurs (matchmaking ou défi accepté). */
+  const startMatch = async (a: string, b: string, ranked: boolean) => {
+    const match = await matches.create(a, b, ranked);
+    for (const userId of [a, b]) {
+      io.to(userRoom(userId)).emit("queue:status", { inQueue: false });
+      io.to(userRoom(userId)).emit("match:found", { matchId: match.id });
+      io.to(userRoom(userId)).emit("session:active-match", { matchId: match.id });
+      publishPresence(userId);
+    }
+    return match;
+  };
 
   // ─── Spectateurs ─────────────────────────────────────────────────────
   /** Spectateurs (personnes distinctes) présents dans la salle d'un match. */
@@ -132,6 +200,8 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     // Les gestionnaires sont enregistrés de façon synchrone, avant tout `await`,
     // sinon les premiers événements envoyés par le client seraient perdus.
     void socket.join(userRoom(userId));
+    // Premier onglet ouvert : les amis le voient en ligne.
+    if (io.sockets.adapter.rooms.get(userRoom(userId))?.size === 1) publishPresence(userId);
     void (async () => {
       const activeMatchId = await matches.findActiveMatchId(userId);
       socket.emit("session:active-match", activeMatchId ? { matchId: activeMatchId } : null);
@@ -198,7 +268,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       handle(ack, async () => {
         const live = await prisma.match.findMany({
           where: {
-            status: { in: ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"] },
+            status: { in: [...LIVE_STATUSES] },
             player1: { allowSpectators: true },
             player2: { allowSpectators: true },
           },
@@ -260,6 +330,66 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       if (!relay.to) return void socket.to(room).emit("rtc:signal", relay);
       for (const s of await io.in(room).fetchSockets()) if (s.data.user.id === relay.to) s.emit("rtc:signal", relay);
     });
+
+    // ─── Amis, messages privés et défis ─────────────────────────────────
+    const otherId = (payload: { userId?: unknown } | undefined) => String(payload?.userId ?? "");
+    socket.on("friends:list", (ack) => handle(ack, async () => ({ ok: true, data: await friends.list(userId) })));
+    socket.on("friends:request", (payload, ack) => handle(ack, () => friends.request(userId, payload?.username)));
+    socket.on("friends:respond", (payload, ack) =>
+      handle(ack, () => friends.respond(userId, otherId(payload), payload?.accept === true)),
+    );
+    socket.on("friends:remove", (payload, ack) => handle(ack, () => friends.remove(userId, otherId(payload))));
+    socket.on("dm:history", (payload, ack) => handle(ack, () => friends.history(userId, otherId(payload))));
+    socket.on("dm:send", (payload, ack) => handle(ack, () => friends.send(userId, otherId(payload), payload?.body)));
+    socket.on("dm:read", (payload) => void friends.markRead(userId, otherId(payload)).catch((error) => console.error(error)));
+
+    // Défi en duel non classé : valable CHALLENGE_TTL_MS, entre amis connectés et libres.
+    socket.on("challenge:send", (payload, ack) =>
+      handle(ack, async () => {
+        const toId = otherId(payload);
+        if (!(await friends.areFriends(userId, toId))) return { ok: false, error: "NOT_FRIENDS" };
+        if (!isOnline(toId)) return { ok: false, error: "FRIEND_OFFLINE" };
+        if (await matches.findActiveMatchId(userId)) return { ok: false, error: "IN_MATCH" };
+        if (await matches.findActiveMatchId(toId)) return { ok: false, error: "FRIEND_BUSY" };
+        const me = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true, displayUsername: true } });
+        const challenge: Challenge = {
+          fromId: userId,
+          fromName: me.displayUsername ?? me.username ?? "?",
+          toId,
+          expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS).toISOString(),
+        };
+        await redis.set(challengeKey(userId, toId), JSON.stringify(challenge), "PX", CHALLENGE_TTL_MS);
+        io.to(userRoom(toId)).emit("challenge:received", challenge);
+        return { ok: true, data: challenge };
+      }),
+    );
+    socket.on("challenge:cancel", (payload) => {
+      const toId = otherId(payload);
+      void redis
+        .del(challengeKey(userId, toId))
+        .then((deleted) => {
+          if (deleted) io.to(userRoom(toId)).emit("challenge:closed", { fromId: userId, toId, reason: "CANCELLED" });
+        })
+        .catch((error) => console.error(error));
+    });
+    socket.on("challenge:respond", (payload, ack) =>
+      handle(ack, async () => {
+        const fromId = otherId(payload);
+        // Lecture et suppression atomiques : un défi n'est accepté qu'une fois.
+        const pending = await redis.getdel(challengeKey(fromId, userId));
+        if (!pending) return { ok: false, error: "CHALLENGE_EXPIRED" };
+        if (payload?.accept !== true) {
+          io.to(userRoom(fromId)).emit("challenge:closed", { fromId, toId: userId, reason: "DECLINED" });
+          return { ok: true, data: { matchId: null } };
+        }
+        if (await matches.findActiveMatchId(userId)) return { ok: false, error: "IN_MATCH" };
+        if (await matches.findActiveMatchId(fromId)) return { ok: false, error: "FRIEND_BUSY" };
+        await Promise.all([queue.leave(fromId), queue.leave(userId)]);
+        const match = await startMatch(fromId, userId, false);
+        io.to(userRoom(fromId)).emit("challenge:closed", { fromId, toId: userId, reason: "ACCEPTED", matchId: match.id });
+        return { ok: true, data: { matchId: match.id } };
+      }),
+    );
 
     // ─── Chat et appels aux judges ─────────────────────────────────────
     socket.on("chat:history", (payload, ack) => handle(ack, () => judges.history(String(payload?.matchId ?? ""), userId)));
@@ -362,7 +492,10 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     socket.on("disconnect", async () => {
       // Un joueur qui ferme son dernier onglet quitte la file d'attente.
       const remaining = await io.in(userRoom(userId)).fetchSockets();
-      if (remaining.length === 0) await queue.leave(userId);
+      if (remaining.length === 0) {
+        await queue.leave(userId);
+        publishPresence(userId);
+      }
 
       for (const room of matchRooms) {
         const matchId = room.slice("match:".length);
@@ -418,13 +551,8 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     try {
       for (const [a, b, mode] of await queue.takePairs(config.matchmakingTickMs * 5)) {
         try {
-          const match = await matches.create(a, b, mode === "RANKED");
+          await startMatch(a, b, mode === "RANKED");
           await queue.rememberOpponents(a, b);
-          for (const userId of [a, b]) {
-            io.to(userRoom(userId)).emit("queue:status", { inQueue: false });
-            io.to(userRoom(userId)).emit("match:found", { matchId: match.id });
-            io.to(userRoom(userId)).emit("session:active-match", { matchId: match.id });
-          }
         } catch (error) {
           console.error("Création de match impossible", error);
           await Promise.all([queue.requeue(a, Date.now(), mode), queue.requeue(b, Date.now(), mode)]);
@@ -448,6 +576,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     queue,
     matches,
     judges,
+    friends,
     timers,
     async listen() {
       await fastify.listen({ port: config.port, host: "0.0.0.0" });
