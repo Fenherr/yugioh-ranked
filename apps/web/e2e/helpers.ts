@@ -116,7 +116,7 @@ async function signedInPage(context: BrowserContext, player: TestAccount, baseUR
 export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
 
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
-export async function matchDuelists(browser: Browser, baseURL: string): Promise<Duelists> {
+export async function matchDuelists(browser: Browser, baseURL: string, { ranked = true } = {}): Promise<Duelists> {
   await resetTestPlayers(baseURL);
   // ignoreHTTPSErrors : certificat local de Caddy lors du test de la pile de production sur « localhost ».
   const contexts = await Promise.all([
@@ -128,7 +128,7 @@ export async function matchDuelists(browser: Browser, baseURL: string): Promise<
 
   for (const page of [p1, p2]) {
     await page.goto("/play");
-    await page.getByRole("button", { name: "Chercher un duel" }).click();
+    await page.getByRole("button", { name: ranked ? "Duel classé" : "Duel non classé" }).click();
   }
   await Promise.all([p1.waitForURL(/\/match\//), p2.waitForURL(/\/match\//)]);
   expect(p1.url()).toBe(p2.url());

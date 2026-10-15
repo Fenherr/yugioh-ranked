@@ -1,17 +1,18 @@
 // Adversaire fictif pour tester seul en local : se connecte avec un compte existant, entre en file,
 // se déclare prêt et confirme automatiquement les résultats déclarés contre lui.
 //
-//   npm run bot -w realtime -- <email> <mot de passe> [--dispute]
+//   npm run bot -w realtime -- <email> <mot de passe> [--dispute] [--unranked]
 
 import type { ClientToServerEvents, PublicMatch, ServerToClientEvents } from "@ygo/shared";
 import { io, type Socket } from "socket.io-client";
 
 const [email, password, ...flags] = process.argv.slice(2);
 if (!email || !password) {
-  console.error("Usage : npm run bot -w realtime -- <email> <mot de passe> [--dispute]");
+  console.error("Usage : npm run bot -w realtime -- <email> <mot de passe> [--dispute] [--unranked]");
   process.exit(1);
 }
 const dispute = flags.includes("--dispute");
+const mode = flags.includes("--unranked") ? "UNRANKED" : "RANKED";
 const webUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const realtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000";
 
@@ -39,7 +40,7 @@ const handled = new Set<string>();
 socket.on("connect", async () => {
   const session = await socket.emitWithAck("session:get");
   if (session.ok && session.data.activeMatchId) return joinMatch(session.data.activeMatchId);
-  const joined = await socket.emitWithAck("queue:join");
+  const joined = await socket.emitWithAck("queue:join", { mode });
   console.info(joined.ok ? "🤖 En file d'attente…" : `🤖 File refusée : ${joined.error}`);
 });
 

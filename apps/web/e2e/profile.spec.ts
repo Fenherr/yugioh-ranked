@@ -1,7 +1,8 @@
 // Classement et profils, alimentés par un vrai match entre les deux comptes de test.
 
 import { expect, test } from "@playwright/test";
-import { matchDuelists, readyBoth } from "./helpers";
+import { TEST_PLAYERS } from "./fixtures";
+import { matchDuelists, ratingOf, readyBoth } from "./helpers";
 
 test("après un match : historique, graphique de cote et classement à jour", async ({ browser, baseURL }) => {
   const duel = await matchDuelists(browser, baseURL!);
@@ -44,4 +45,25 @@ test("profil inconnu : page introuvable, non indexée", async ({ page }) => {
   await page.goto("/profile/personne-de-ce-nom");
   await expect(page.getByRole("heading", { name: "Joueur introuvable" })).toBeVisible();
   await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+});
+
+test("duel non classé : aucune cote modifiée, signalé dans l'historique", async ({ browser, baseURL }) => {
+  const duel = await matchDuelists(browser, baseURL!, { ranked: false });
+  const { p1, p2 } = duel;
+  await expect(p1.getByText("Duel non classé · Bo3")).toBeVisible();
+  await readyBoth(duel);
+  await p1.getByRole("button", { name: "Abandonner" }).click();
+  await expect(p2.getByText("Victoire !")).toBeVisible();
+  await expect(p2.getByText("Match non classé : aucune cote modifiée.")).toBeVisible();
+  await expect(p2.getByLabel(/Variation de cote/)).toHaveCount(0);
+
+  await p2.goto("/profile/testeur2");
+  const firstRow = p2.getByRole("table").last().getByRole("row").nth(1);
+  await expect(firstRow).toContainText("Victoire");
+  await expect(firstRow).toContainText("Non classé");
+  // Cotes inchangées (remises à 1500 au début du test).
+  expect(await ratingOf(TEST_PLAYERS[0])).toBe(1500);
+  expect(await ratingOf(TEST_PLAYERS[1])).toBe(1500);
+
+  await duel.close();
 });

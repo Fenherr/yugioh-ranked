@@ -145,9 +145,10 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       })),
     );
 
-    socket.on("queue:join", (ack) =>
+    socket.on("queue:join", (payload, ack) =>
       handle(ack, async () => {
-        const result = await queue.join(userId, await matches.findActiveMatchId(userId));
+        const mode = payload?.mode === "UNRANKED" ? "UNRANKED" : "RANKED";
+        const result = await queue.join(userId, await matches.findActiveMatchId(userId), mode);
         if (!result.ok) return result;
         io.to(userRoom(userId)).emit("queue:status", result.status);
         return { ok: true, data: result.status };
@@ -415,9 +416,9 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     if (ticking) return;
     ticking = true;
     try {
-      for (const [a, b] of await queue.takePairs(config.matchmakingTickMs * 5)) {
+      for (const [a, b, mode] of await queue.takePairs(config.matchmakingTickMs * 5)) {
         try {
-          const match = await matches.create(a, b);
+          const match = await matches.create(a, b, mode === "RANKED");
           await queue.rememberOpponents(a, b);
           for (const userId of [a, b]) {
             io.to(userRoom(userId)).emit("queue:status", { inQueue: false });
@@ -426,7 +427,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
           }
         } catch (error) {
           console.error("Création de match impossible", error);
-          await Promise.all([queue.requeue(a, Date.now()), queue.requeue(b, Date.now())]);
+          await Promise.all([queue.requeue(a, Date.now(), mode), queue.requeue(b, Date.now(), mode)]);
         }
       }
     } catch (error) {

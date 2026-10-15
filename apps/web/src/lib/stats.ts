@@ -132,10 +132,10 @@ export type DiceStats = {
   doubleLosses: number;
 };
 
-/** Statistiques calculées sur les matchs terminés (avec vainqueur) où le dé a été renseigné. */
+/** Statistiques calculées sur les matchs classés terminés (avec vainqueur) où le dé a été renseigné. */
 export async function getDiceStats(userId: string): Promise<DiceStats> {
   const matches = await prisma.match.findMany({
-    where: { status: "COMPLETED", OR: [{ player1Id: userId }, { player2Id: userId }] },
+    where: { status: "COMPLETED", ranked: true, OR: [{ player1Id: userId }, { player2Id: userId }] },
     select: { player1Id: true, outcome: true, diceWinnerId: true },
   });
   const stats: DiceStats = { diceWon: { wins: 0, played: 0 }, diceLost: { wins: 0, played: 0 }, doubleLosses: 0 };
@@ -236,6 +236,7 @@ export type HistoryEntry = {
   conceded: boolean;
   cancelReason: string | null;
   wonDice: boolean | null;
+  ranked: boolean;
   ratingDelta: number | null;
 };
 
@@ -252,7 +253,7 @@ export async function getMatchHistory(userId: string, page: number) {
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * HISTORY_PAGE_SIZE,
       take: HISTORY_PAGE_SIZE,
-      select: { ...matchSelect, ratingChanges: { where: { userId }, select: { ratingBefore: true, ratingAfter: true } } },
+      select: { ...matchSelect, ranked: true, ratingChanges: { where: { userId }, select: { ratingBefore: true, ratingAfter: true } } },
     }),
   ]);
 
@@ -271,6 +272,7 @@ export async function getMatchHistory(userId: string, page: number) {
         conceded: m.conceded,
         cancelReason: m.cancelReason,
         wonDice: m.diceWinnerId ? m.diceWinnerId === userId : null,
+        ranked: m.ranked,
         ratingDelta: change ? Math.round(change.ratingAfter) - Math.round(change.ratingBefore) : null,
       };
     }),

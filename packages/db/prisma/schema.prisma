@@ -134,6 +134,7 @@ model Match {
   player1       User          @relation("player1", fields: [player1Id], references: [id])
   player2       User          @relation("player2", fields: [player2Id], references: [id])
   status        MatchStatus   @default(READY_CHECK)
+  ranked        Boolean       @default(true) // false = non classé : aucune cote ni statistique modifiée
   version       Int           @default(0) // verrou optimiste : chaque transition incrémente la version
   player1Ready  Boolean       @default(false)
   player2Ready  Boolean       @default(false)

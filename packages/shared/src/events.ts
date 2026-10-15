@@ -17,6 +17,8 @@ export type RatingDelta = { userId: string; before: number; after: number };
 export type PublicMatch = {
   id: string;
   status: MatchStatus;
+  /** false : match non classé, sans effet sur les cotes. */
+  ranked: boolean;
   players: [PublicPlayer, PublicPlayer];
   readyDeadline: string;
   startedAt: string | null;
@@ -43,9 +45,13 @@ export type PublicMatch = {
   serverNow: string;
 };
 
+/** File classée (cote en jeu) ou non classée (aucun point). */
+export type QueueMode = "RANKED" | "UNRANKED";
+export const QUEUE_MODES: readonly QueueMode[] = ["RANKED", "UNRANKED"];
+
 export type QueueStatus =
   | { inQueue: false }
-  | { inQueue: true; since: string; window: number };
+  | { inQueue: true; mode: QueueMode; since: string; window: number };
 
 export type ActionError =
   | TransitionError
@@ -156,7 +162,7 @@ export type SessionSnapshot = { queue: QueueStatus; activeMatchId: string | null
 export interface ClientToServerEvents {
   /** État courant du joueur (file d'attente, match actif) : utile quand un composant se monte après la connexion. */
   "session:get": (ack: Ack<SessionSnapshot>) => void;
-  "queue:join": (ack: Ack<QueueStatus>) => void;
+  "queue:join": (payload: { mode: QueueMode }, ack: Ack<QueueStatus>) => void;
   "queue:leave": (ack: Ack<QueueStatus>) => void;
   "match:join": (payload: { matchId: string }, ack: Ack<PublicMatch>) => void;
   /** Quitte la salle d'un match (spectateur ou judge qui change de page). */

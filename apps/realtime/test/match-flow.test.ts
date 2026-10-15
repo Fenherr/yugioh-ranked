@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@ygo/db";
-import type { ClientToServerEvents, JudgeCallSummary, PublicMatch, ServerToClientEvents } from "@ygo/shared";
+import type { ClientToServerEvents, JudgeCallSummary, PublicMatch, QueueMode, ServerToClientEvents } from "@ygo/shared";
 import { MAX_SPECTATORS } from "@ygo/shared";
 import { io as connectClient, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -98,14 +98,14 @@ function waitForState(client: Client, predicate: (m: PublicMatch) => boolean, ti
 }
 
 /** Deux joueurs entrent en file, sont appariés et rejoignent la salle du match. */
-async function matchTwoPlayers(ratings: [number, number] = [1500, 1500]) {
+async function matchTwoPlayers(ratings: [number, number] = [1500, 1500], mode: QueueMode = "RANKED") {
   const ids = [await createPlayer({ rating: ratings[0] }), await createPlayer({ rating: ratings[1] })];
   const [a, b] = await Promise.all(ids.map(connect));
   const found = Promise.all(
     [a, b].map((c) => new Promise<string>((resolve) => c.once("match:found", ({ matchId }) => resolve(matchId)))),
   );
-  expect(await a.emitWithAck("queue:join")).toMatchObject({ ok: true, data: { inQueue: true } });
-  expect(await b.emitWithAck("queue:join")).toMatchObject({ ok: true, data: { inQueue: true } });
+  expect(await a.emitWithAck("queue:join", { mode })).toMatchObject({ ok: true, data: { inQueue: true, mode } });
+  expect(await b.emitWithAck("queue:join", { mode })).toMatchObject({ ok: true, data: { inQueue: true, mode } });
   const [matchIdA, matchIdB] = await found;
   expect(matchIdA).toBe(matchIdB);
 
@@ -143,7 +143,7 @@ describe("flux complet d'un match", () => {
     expect(started.endsAt).not.toBeNull();
 
     // Un joueur en match ne peut pas retourner en file.
-    expect(await p1.emitWithAck("queue:join")).toMatchObject({ ok: false, error: "IN_MATCH" });
+    expect(await p1.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "IN_MATCH" });
 
     const awaiting = waitForState(p2, (m) => m.status === "AWAITING_CONFIRMATION");
     expect(
@@ -165,6 +165,37 @@ describe("flux complet d'un match", () => {
     expect(loser).toMatchObject({ wins: 0, losses: 1, matchesPlayed: 1 });
     expect(winner.rating).toBeGreaterThan(1500);
     expect(loser.rating).toBeLessThan(1500);
+  });
+
+  it("non classé : match complet sans aucune cote ni statistique modifiée", async () => {
+    const { matchId, p1, p2, p1Id, p2Id, match } = await matchTwoPlayers([1500, 1500], "UNRANKED");
+    expect(match.ranked).toBe(false);
+    await readyBoth(matchId, p1, p2);
+    await p1.emitWithAck("match:declare", { matchId, claim: "WIN", score: "2-0", diceWinnerId: p1Id });
+    const completed = waitForState(p1, (m) => m.status === "COMPLETED");
+    expect(await p2.emitWithAck("match:confirm", { matchId })).toEqual({ ok: true });
+    const final = await completed;
+    expect(final.outcome).toBe("P1_WIN");
+    expect(final.ratingChanges).toEqual([]);
+    expect(await ratingOf(p1Id)).toMatchObject({ rating: 1500, wins: 0, matchesPlayed: 0 });
+    expect(await ratingOf(p2Id)).toMatchObject({ rating: 1500, losses: 0, matchesPlayed: 0 });
+  });
+
+  it("les files classée et non classée ne se mélangent pas", async () => {
+    const [rankedId, unrankedId] = [await createPlayer(), await createPlayer()];
+    const [ranked, unranked] = await Promise.all([connect(rankedId), connect(unrankedId)]);
+    let found = false;
+    ranked.once("match:found", () => (found = true));
+    await ranked.emitWithAck("queue:join", { mode: "RANKED" });
+    await unranked.emitWithAck("queue:join", { mode: "UNRANKED" });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(found).toBe(false);
+    // Changer de file retire de l'autre.
+    expect(await ranked.emitWithAck("queue:join", { mode: "UNRANKED" })).toMatchObject({ ok: true });
+    const matchId = await new Promise<string>((resolve) => ranked.once("match:found", ({ matchId }) => resolve(matchId)));
+    const joined = await ranked.emitWithAck("match:join", { matchId });
+    expect(joined.ok && joined.data.ranked).toBe(false);
+    expect(await server.queue.status(rankedId)).toEqual({ inQueue: false });
   });
 
   it("ready check expiré → match annulé, aucune cote modifiée", async () => {
@@ -239,12 +270,12 @@ describe("flux complet d'un match", () => {
 
   it("refuse la file sans pseudo et pendant un blocage anti-abus", async () => {
     const noName = await connect(await createPlayer({ username: null }));
-    expect(await noName.emitWithAck("queue:join")).toMatchObject({ ok: false, error: "PROFILE_INCOMPLETE" });
+    expect(await noName.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "PROFILE_INCOMPLETE" });
 
     const bannedId = await createPlayer();
     await prisma.user.update({ where: { id: bannedId }, data: { queueBanUntil: new Date(Date.now() + 60_000) } });
     const banned = await connect(bannedId);
-    expect(await banned.emitWithAck("queue:join")).toMatchObject({ ok: false, error: "QUEUE_COOLDOWN" });
+    expect(await banned.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "QUEUE_COOLDOWN" });
   });
 
   it("n'apparie pas deux cotes trop éloignées", async () => {
@@ -252,8 +283,8 @@ describe("flux complet d'un match", () => {
     const [a, b] = await Promise.all([connect(low), connect(high)]);
     let found = false;
     a.once("match:found", () => (found = true));
-    await a.emitWithAck("queue:join");
-    await b.emitWithAck("queue:join");
+    await a.emitWithAck("queue:join", { mode: "RANKED" });
+    await b.emitWithAck("queue:join", { mode: "RANKED" });
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(found).toBe(false);
     expect(await a.emitWithAck("queue:leave")).toEqual({ ok: true, data: { inQueue: false } });
@@ -316,8 +347,8 @@ describe("en jeu : PV, manches, présence et WebRTC", () => {
     const ids = [await createPlayer(), await createPlayer()];
     const [a, b] = await Promise.all(ids.map(connect));
     const found = new Promise<string>((resolve) => a.once("match:found", ({ matchId }) => resolve(matchId)));
-    await a.emitWithAck("queue:join");
-    await b.emitWithAck("queue:join");
+    await a.emitWithAck("queue:join", { mode: "RANKED" });
+    await b.emitWithAck("queue:join", { mode: "RANKED" });
     const matchId = await found;
 
     const aSeesB = new Promise((resolve) => a.on("rtc:peer", (p) => p.userId === ids[1] && p.present && resolve(p)));
@@ -405,7 +436,7 @@ describe("API interne d'administration", () => {
   it("déconnecte un joueur suspendu et le retire de la file", async () => {
     const userId = await createPlayer();
     const client = await connect(userId);
-    await client.emitWithAck("queue:join");
+    await client.emitWithAck("queue:join", { mode: "RANKED" });
     const disconnected = new Promise((resolve) => client.once("disconnect", resolve));
     expect((await call(`/internal/users/${userId}/disconnect`)).status).toBe(200);
     await disconnected;
@@ -415,12 +446,12 @@ describe("API interne d'administration", () => {
   it("un joueur suspendu ne peut plus entrer en file (sauf suspension expirée)", async () => {
     const bannedId = await createPlayer();
     await prisma.user.update({ where: { id: bannedId }, data: { banned: true, banExpires: new Date(Date.now() + 60_000) } });
-    expect(await (await connect(bannedId)).emitWithAck("queue:join")).toMatchObject({ ok: false, error: "UNAUTHORIZED" });
+    expect(await (await connect(bannedId)).emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "UNAUTHORIZED" });
 
     const expiredId = await createPlayer();
     await prisma.user.update({ where: { id: expiredId }, data: { banned: true, banExpires: new Date(Date.now() - 1_000) } });
     const expired = await connect(expiredId);
-    expect(await expired.emitWithAck("queue:join")).toMatchObject({ ok: true });
+    expect(await expired.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: true });
     await expired.emitWithAck("queue:leave");
   });
 });

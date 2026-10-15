@@ -269,7 +269,9 @@ function MatchHistory({
                       {entry.wonDice === null ? "—" : entry.wonDice ? "Gagné" : "Perdu"}
                     </td>
                     <td className="py-2 text-right font-mono tabular-nums">
-                      {entry.ratingDelta === null ? (
+                      {!entry.ranked ? (
+                        <span className="text-xs text-muted-foreground">Non classé</span>
+                      ) : entry.ratingDelta === null ? (
                         <span className="text-muted-foreground">—</span>
                       ) : (
                         <span className={entry.ratingDelta >= 0 ? "text-primary" : "text-destructive"}>

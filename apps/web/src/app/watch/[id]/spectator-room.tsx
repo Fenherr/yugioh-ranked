@@ -100,6 +100,7 @@ export function SpectatorRoom({ matchId }: { matchId: string }) {
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Eye className="size-4 text-primary" /> Spectateur · {STATUS[match.status]}
+            {!match.ranked && " · Non classé"}
           </p>
           <h1 className="text-xl font-semibold">
             {match.players[0].username} <span className="font-mono text-primary">{match.live.games[0]} – {match.live.games[1]}</span>{" "}

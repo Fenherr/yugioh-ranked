@@ -53,11 +53,12 @@ async function PlayerDashboard() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Duel classé</CardTitle>
+          <CardTitle>Chercher un duel</CardTitle>
           <CardDescription>
-            {placementLeft > 0
-              ? `Encore ${placementLeft} match${placementLeft > 1 ? "s" : ""} de placement avant d'obtenir votre rang.`
-              : "Affrontez un adversaire de votre niveau en Bo3, 50 minutes."}
+            Bo3, 50 minutes, contre un adversaire de votre niveau. Le duel non classé ne fait ni gagner ni perdre de
+            points.
+            {placementLeft > 0 &&
+              ` Encore ${placementLeft} match${placementLeft > 1 ? "s" : ""} classé${placementLeft > 1 ? "s" : ""} de placement avant d'obtenir votre rang.`}
           </CardDescription>
         </CardHeader>
         <CardContent>

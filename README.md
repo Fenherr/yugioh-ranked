@@ -26,6 +26,10 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 - **Discord** : [portail développeur](https://discord.com/developers/applications) → New Application → OAuth2. Redirect : `http://localhost:3000/api/auth/callback/discord`
 - **Google** : [console Google Cloud](https://console.cloud.google.com/apis/credentials) → Identifiants OAuth (application Web). Redirect : `http://localhost:3000/api/auth/callback/google`
 
+## Duels non classés
+
+Page « Jouer » : « Duel classé » ou « Duel non classé ». Le non classé utilise une file séparée (appariement par cote quand même, pour des matchs équilibrés) et suit les mêmes règles (Bo3, chronos, déclaration / confirmation), mais ne modifie ni la cote, ni les victoires / défaites, ni les statistiques de dé. Il apparaît dans l'historique du profil avec la mention « Non classé ». Bot : `--unranked`.
+
 ## Administration
 
 Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs à l'inscription (menu utilisateur → « Administration », ou `/admin`).

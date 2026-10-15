@@ -55,12 +55,13 @@ export class MatchService {
   constructor(private readonly deps: MatchServiceDeps) {}
 
   /** Crée un match entre deux joueurs et lance le ready check de 2 min. */
-  async create(player1Id: string, player2Id: string): Promise<PublicMatch> {
+  async create(player1Id: string, player2Id: string, ranked = true): Promise<PublicMatch> {
     const readyDeadline = new Date(Date.now() + this.deps.timings.readyCheck);
     const row = await prisma.match.create({
       data: {
         player1Id,
         player2Id,
+        ranked,
         readyDeadline,
         events: { create: { type: "CREATED" } },
       },
@@ -119,7 +120,7 @@ export class MatchService {
             payload: actionPayload(action),
           },
         });
-        if (result.rated) await applyRatings(tx, row, result.rated, now);
+        if (result.rated && row.ranked) await applyRatings(tx, row, result.rated, now);
         return true;
       });
       if (!committed) continue; // un autre événement est passé entre-temps : on recommence
@@ -336,6 +337,7 @@ function toPublic(row: MatchRow, matchDurationMs: number): PublicMatch {
   return {
     id: row.id,
     status: row.status,
+    ranked: row.ranked,
     players: [player(row.player1, row.player1Ready), player(row.player2, row.player2Ready)],
     readyDeadline: row.readyDeadline.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,

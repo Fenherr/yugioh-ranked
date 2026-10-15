@@ -171,7 +171,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            Bo3 · 50 minutes
+            {match.ranked ? "Duel classé" : "Duel non classé"} · Bo3 · 50 minutes
             {uplink.spectators > 0 && (
               <span className="flex items-center gap-1 text-primary" title="Membres qui regardent ce match">
                 <Eye className="size-3.5" /> {uplink.spectators} spectateur{uplink.spectators > 1 ? "s" : ""}
@@ -494,6 +494,7 @@ function ResultPanel({ match, me }: { match: PublicMatch; me: PublicPlayer }) {
             : `Score : ${match.declaration?.score ?? "—"}`
       }
     >
+      {!match.ranked && <p className="text-sm text-muted-foreground">Match non classé : aucune cote modifiée.</p>}
       {change && (
         <div className="flex items-baseline gap-2 font-mono tabular-nums">
           <span

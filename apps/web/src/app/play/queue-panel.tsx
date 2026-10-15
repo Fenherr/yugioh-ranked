@@ -1,7 +1,7 @@
 "use client";
 
-import { type QueueStatus, ratingWindow } from "@ygo/shared";
-import { Loader2, Swords, X } from "lucide-react";
+import { type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
+import { Handshake, Loader2, Swords, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -42,9 +42,9 @@ export function QueuePanel() {
     ),
   );
 
-  async function join() {
+  async function join(mode: QueueMode) {
     setPending(true);
-    const response = await socket.emitWithAck("queue:join");
+    const response = await socket.emitWithAck("queue:join", { mode });
     setPending(false);
     if (response.ok) setStatus(response.data);
     else toast.error(actionErrorMessage(response.error));
@@ -74,7 +74,9 @@ export function QueuePanel() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-6 text-center">
         <Loader2 className="size-8 animate-spin text-primary" />
         <div>
-          <p className="font-medium">Recherche d&apos;un adversaire…</p>
+          <p className="font-medium">
+            Recherche d&apos;un adversaire {status.mode === "RANKED" ? "classé" : "non classé"}…
+          </p>
           <p className="text-sm text-muted-foreground">
             {formatCountdown(waited)} · écart de cote accepté ±{ratingWindow(waited)}
           </p>
@@ -88,9 +90,14 @@ export function QueuePanel() {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button size="lg" className="w-full" onClick={join} disabled={!connected || pending}>
-        <Swords /> Chercher un duel
-      </Button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button size="lg" onClick={() => join("RANKED")} disabled={!connected || pending}>
+          <Swords /> Duel classé
+        </Button>
+        <Button size="lg" variant="outline" onClick={() => join("UNRANKED")} disabled={!connected || pending}>
+          <Handshake /> Duel non classé
+        </Button>
+      </div>
       {!connected && (
         <p className="text-center text-xs text-muted-foreground">Connexion au serveur de jeu…</p>
       )}
