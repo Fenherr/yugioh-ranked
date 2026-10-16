@@ -20,6 +20,12 @@ test("un membre regarde un duel en direct : vidéo, son, PV, chat privé, résul
   await readyBoth(duel);
   const viewer = await spectatorPage(browser, baseURL!);
 
+  // Un joueur ne peut pas regarder son propre duel en spectateur : retour à sa salle de match.
+  const matchUrl = p1.url();
+  await p1.goto(matchUrl.replace("/match/", "/watch/"));
+  await expect(p1).toHaveURL(matchUrl);
+  await expect(p1.getByRole("heading", { name: "Duel en cours" })).toBeVisible();
+
   // Le match apparaît dans la liste des matchs en direct.
   await viewer.page.goto("/watch");
   const row = viewer.page.getByRole("listitem").filter({ hasText: /testeur1\s+0 – 0\s+testeur2/ });
