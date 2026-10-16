@@ -28,6 +28,7 @@ import { MatchTimers } from "./matches/timers.ts";
 import { FriendService, type PresenceInfo } from "./friends/service.ts";
 import { JudgeService } from "./judges/service.ts";
 import { MatchmakingQueue } from "./matchmaking/queue.ts";
+import { SpectatorChat } from "./spectators/chat.ts";
 import { iceServersFor } from "./turn.ts";
 
 /** `roles` : rôle de ce socket dans chaque salle de match rejointe (joueur ou judge spectateur). */
@@ -84,6 +85,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     if (!result.ok && result.error === "TOO_EARLY") return { retryInMs: 250 };
   });
   const queue = new MatchmakingQueue(redis, config.redisPrefix);
+  const spectatorChat = new SpectatorChat(redis, config.redisPrefix);
 
   // ─── Amis : présence, messages privés, défis ────────────────────────
   const isOnline = (userId: string) => (io.sockets.adapter.rooms.get(userRoom(userId))?.size ?? 0) > 0;
@@ -394,6 +396,32 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
         const match = await startMatch(fromId, userId, false);
         io.to(userRoom(fromId)).emit("challenge:closed", { fromId, toId: userId, reason: "ACCEPTED", matchId: match.id });
         return { ok: true, data: { matchId: match.id } };
+      }),
+    );
+
+    // ─── Chat des spectateurs (jamais transmis aux joueurs) ───
+    // Ouvert aussi aux judges et admins présents dans la salle, qui peuvent ainsi le modérer.
+    const watching = (matchId: string) => {
+      const role = socket.data.roles[matchId];
+      return role === "spectator" || role === "judge";
+    };
+    socket.on("watch:chat-history", (payload, ack) =>
+      handle(ack, async () => {
+        const matchId = String(payload?.matchId ?? "");
+        if (!watching(matchId)) return { ok: false, error: "FORBIDDEN" };
+        return { ok: true, data: await spectatorChat.history(matchId) };
+      }),
+    );
+    socket.on("watch:chat-send", (payload, ack) =>
+      handle(ack, async () => {
+        const matchId = String(payload?.matchId ?? "");
+        if (!watching(matchId)) return { ok: false, error: "FORBIDDEN" };
+        const result = await spectatorChat.add(matchId, userId, payload?.body);
+        if (!result.ok) return result;
+        for (const s of await io.in(matchRoom(matchId)).fetchSockets()) {
+          if (s.data.roles[matchId] && s.data.roles[matchId] !== "player") s.emit("watch:chat-message", result.data);
+        }
+        return { ok: true, data: undefined };
       }),
     );
 

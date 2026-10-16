@@ -38,7 +38,7 @@ export default function ConfidentialitePage() {
           </tr>
           <tr>
             <td>Cote, statistiques, historique des matchs, résultats déclarés, lancers de dé</td>
-            <td>Matchmaking, classement public et profil public</td>
+            <td>Matchmaking, classement public et profil public (statistiques et historique réservés à vos amis si vous rendez votre profil privé)</td>
             <td>Exécution du service</td>
           </tr>
           <tr>
@@ -112,6 +112,10 @@ export default function ConfidentialitePage() {
           supprimez votre compte.
         </li>
         <li>Messages du chat : supprimés avec votre compte.</li>
+        <li>
+          Chat des spectateurs : 24 heures au plus (100 derniers messages par match), visible des seuls spectateurs, judges et
+          administrateurs présents.
+        </li>
         <li>Photo de profil : supprimée dès que vous la retirez (ou qu&apos;un administrateur la retire) et avec votre compte.</li>
         <li>
           Liste d&apos;amis et messages privés : conservés tant que votre compte existe ; supprimés avec lui (y compris

@@ -66,6 +66,46 @@ test("duel complet : webcams, micro, PV, rechargement, manches, victoire confirm
   await duel.close();
 });
 
+test("réglage caméras de même taille, et PV gérés depuis le plein écran", async ({ browser, baseURL }) => {
+  const duel = await matchDuelists(browser, baseURL!);
+  const { p1, p2 } = duel;
+  const matchUrl = p1.url();
+
+  // Le joueur 1 choisit d'afficher sa caméra à la même taille que celle de l'adversaire.
+  await p1.goto("/settings");
+  await p1.getByRole("switch", { name: "Afficher ma caméra à la même taille que celle de l'adversaire" }).check();
+  await expect(p1.getByText("Les deux caméras seront de la même taille.")).toBeVisible();
+  await p1.goto(matchUrl);
+  await readyBoth(duel);
+  const widths = (page: typeof p1) => page.locator("video").evaluateAll((videos) => videos.map((v) => Math.round(v.getBoundingClientRect().width)));
+  await expect.poll(async () => { const [remote, local] = await widths(p1); return remote === local; }).toBe(true);
+  // Réglage par défaut chez le joueur 2 : sa caméra reste plus petite.
+  const [remote2, local2] = await widths(p2);
+  expect(local2).toBeLessThan(remote2);
+
+  // Plein écran sur la vidéo de l'adversaire : la barre des PV permet de jouer sans en sortir.
+  await p2.getByRole("button", { name: "Plein écran" }).click();
+  const bar = p2.getByRole("region", { name: "Points de vie (plein écran)" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: "−500" }).click();
+  await bar.getByLabel("Montant de PV").fill("1000");
+  await bar.getByLabel("Montant de PV").press("Enter");
+  await expect(bar.getByLabel("Vos PV")).toHaveText(/6\s500/);
+  if (process.env.E2E_SCREENSHOTS) await p2.screenshot({ path: "test-results/plein-ecran-pv.png" });
+  await expect.poll(async () => normalize(await p1.getByText(/^PV de /).locator("..").textContent())).toContain("6500");
+  // La barre se replie, puis revient.
+  await bar.getByRole("button", { name: "Masquer la barre des PV" }).click();
+  await expect(bar).toHaveCount(0);
+  await p2.getByRole("button", { name: "Afficher les PV" }).click();
+  await expect(bar).toBeVisible();
+  await p2.evaluate(() => document.exitFullscreen());
+  await expect(bar).toHaveCount(0);
+
+  await p1.getByRole("button", { name: "Abandonner" }).click();
+  await expect(p2.getByText("Victoire !")).toBeVisible();
+  await duel.close();
+});
+
 test("contestation : le match part en litige, sans changement de cote", async ({ browser, baseURL }) => {
   const duel = await matchDuelists(browser, baseURL!);
   const { p1, p2 } = duel;

@@ -38,6 +38,7 @@ import {
   useSocket,
   useSocketEvent,
 } from "@/lib/realtime";
+import { playSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
 const PRESENCE_DOT: Record<FriendPresence, string> = {
@@ -106,8 +107,13 @@ export function FriendsPanel({ userId }: { userId: string }) {
     "dm:message",
     useCallback(
       (message: DirectMessage) => {
-        if (message.fromId === userId || viewingRef.current === message.fromId)
+        if (message.fromId === userId) return;
+        // Conversation ouverte : son seulement si l'onglet est en arrière-plan.
+        if (viewingRef.current === message.fromId) {
+          if (document.hidden) playSound("message");
           return;
+        }
+        playSound("message");
         setSnapshot((current) => {
           const friend = current.friends.find((f) => f.id === message.fromId);
           if (friend)
@@ -130,6 +136,7 @@ export function FriendsPanel({ userId }: { userId: string }) {
   useSocketEvent(
     "challenge:received",
     useCallback((challenge: Challenge) => {
+      playSound("challenge");
       setIncoming((all) => [
         ...all.filter((c) => c.fromId !== challenge.fromId),
         challenge,

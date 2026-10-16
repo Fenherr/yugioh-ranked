@@ -1,8 +1,8 @@
 // Classement et profils, alimentés par un vrai match entre les deux comptes de test.
 
 import { expect, test } from "@playwright/test";
-import { TEST_PLAYERS } from "./fixtures";
-import { matchDuelists, ratingOf, readyBoth } from "./helpers";
+import { TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
+import { makeFriends, matchDuelists, ratingOf, readyBoth, spectatorPage, temporaryAccount } from "./helpers";
 
 test("après un match : historique, graphique de cote et classement à jour", async ({ browser, baseURL }) => {
   const duel = await matchDuelists(browser, baseURL!);
@@ -66,4 +66,35 @@ test("duel non classé : aucune cote modifiée, signalé dans l'historique", asy
   expect(await ratingOf(TEST_PLAYERS[1])).toBe(1500);
 
   await duel.close();
+});
+
+test("profil privé : statistiques visibles du joueur, de ses amis et des admins seulement", async ({ page, browser, baseURL }) => {
+  const tmp = await temporaryAccount(browser, baseURL!);
+  const viewer = await spectatorPage(browser, baseURL!);
+  try {
+    await tmp.page.goto("/settings");
+    await tmp.page.getByRole("switch", { name: "Rendre mon profil privé" }).check();
+    await expect(tmp.page.getByText("Profil privé : seuls vos amis voient vos statistiques.")).toBeVisible();
+
+    // Le joueur voit tout, avec un rappel ; un visiteur et un membre non ami ne voient que l'en-tête.
+    await tmp.page.goto(`/profile/${tmp.account.username}`);
+    await expect(tmp.page.getByText("Votre profil est privé")).toBeVisible();
+    await expect(tmp.page.getByText("Historique des matchs", { exact: true })).toBeVisible();
+    for (const other of [page, viewer.page]) {
+      await other.goto(`/profile/${tmp.account.username}`);
+      await expect(other.getByRole("heading", { name: new RegExp(tmp.account.username) })).toBeVisible();
+      await expect(other.getByText("Ce profil est privé")).toBeVisible();
+      await expect(other.getByText("Historique des matchs", { exact: true })).toHaveCount(0);
+    }
+
+    // Une fois amis, le spectateur voit les statistiques.
+    await makeFriends(tmp.account as unknown as typeof TEST_SPECTATOR, TEST_SPECTATOR);
+    await viewer.page.reload();
+    await expect(viewer.page.getByText("Historique des matchs", { exact: true })).toBeVisible();
+    await expect(viewer.page.getByText("Ce profil est privé")).toHaveCount(0);
+  } finally {
+    await viewer.close();
+    await tmp.close();
+    await tmp.remove();
+  }
 });

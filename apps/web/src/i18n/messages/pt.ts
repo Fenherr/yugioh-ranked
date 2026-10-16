@@ -263,7 +263,7 @@ export const pt: Messages = {
     readyCheck: {
       title: "Estás pronto?",
       waitingOpponent: "À espera do teu adversário",
-      text: "Coloca a câmara por cima do teu campo e verifica se o teu adversário o vê bem. O relógio de 50 minutos arranca assim que os dois jogadores estão prontos. Se os dois não responderem em 2 minutos, o duelo é cancelado sem perda de pontos.",
+      text: "Coloca a câmara por cima do teu campo e verifica se o teu adversário o vê bem. O relógio de 50 minutos arranca assim que os dois jogadores estão prontos. Se os dois não responderem em 5 minutos, o duelo é cancelado sem perda de pontos.",
       imReady: "Estou pronto",
       youAreReady: "Estás pronto",
       cameraNeeded: "Ativa a câmara para te poderes declarar pronto.",
@@ -331,6 +331,9 @@ export const pt: Messages = {
     me: "Eu",
   },
   lp: {
+    showBar: "Mostrar os LP",
+    hideBar: "Ocultar a barra de LP",
+    fullscreenBar: "Pontos de vida (ecrã inteiro)",
     game: "Partida {game}",
     bo3Done: "Melhor de 3 terminada",
     noChange: "Nenhuma alteração nesta partida.",
@@ -348,6 +351,7 @@ export const pt: Messages = {
     games: "Partidas:",
   },
   video: {
+    fullscreenOf: "Ecrã inteiro: campo de {name}",
     notConnected: "{name} não está ligado",
     unstable: "Ligação instável, a voltar a ligar…",
     connecting: "A ligar à câmara do adversário…",
@@ -402,9 +406,16 @@ export const pt: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Chat dos espectadores",
+      title: "Chat dos espectadores",
+      hint: "Invisível para os jogadores",
+      empty: "Ainda não há mensagens. Comenta o duelo com os outros espectadores!",
+      placeholder: "Escreve aos outros espectadores…",
+    },
     title: "Duelos em direto",
     metaMatch: "Duelo em direto",
-    intro: "Vê os duelos em curso, com os campos e as vozes dos jogadores. Como espectador não tens microfone nem chat: os jogadores não te ouvem. Só aparecem aqui os duelos cujos dois jogadores aceitam espectadores.",
+    intro: "Vê os duelos em curso, com os campos e as vozes dos jogadores. Como espectador não tens microfone: os jogadores não te ouvem. Um chat só para espectadores permite-vos conversar sem que os jogadores o vejam. Só aparecem aqui os duelos cujos dois jogadores aceitam espectadores.",
     none: "Nenhum duelo em direto de momento.",
     sortBy: "Ordenar por",
     sortRating: "Pontuação média",
@@ -466,6 +477,11 @@ export const pt: Messages = {
     placement: "Em colocação ({played}/{total} duelos)",
   },
   profile: {
+    private: {
+      title: "Perfil privado",
+      text: "Este perfil é privado: só os amigos veem as estatísticas e o histórico de duelos.",
+      own: "O teu perfil é privado: só os teus amigos veem as tuas estatísticas e o teu histórico.",
+    },
     metaTitle: "Perfil de {name}",
     notFound: {
       title: "Jogador não encontrado",
@@ -545,6 +561,28 @@ export const pt: Messages = {
       length: "A palavra-passe deve ter entre 8 e 128 caracteres.",
       exists: "Esta conta já tem uma palavra-passe.",
       set: "Palavra-passe guardada: agora também podes entrar com o teu email.",
+    },
+    privacy: {
+      title: "Privacidade do perfil",
+      text: "Um perfil privado só mostra aos outros jogadores o teu nome de utilizador, a tua foto, a tua pontuação e a tua posição (que aparecem na classificação). As estatísticas, a curva de pontuação e o histórico de duelos continuam visíveis para os teus amigos.",
+      toggle: "Tornar o meu perfil privado",
+      on: "Perfil privado: só os teus amigos veem as tuas estatísticas.",
+      off: "Perfil público.",
+    },
+    camera: {
+      title: "Câmaras no duelo",
+      text: "Por predefinição, a câmara do teu adversário aparece em grande e a tua mais pequena ao lado. Podes mostrar as duas com o mesmo tamanho.",
+      toggle: "Mostrar a minha câmara com o mesmo tamanho da do adversário",
+      on: "As duas câmaras terão o mesmo tamanho.",
+      off: "Câmara do adversário em grande.",
+    },
+    sounds: {
+      title: "Sons",
+      text: "Um som avisa-te de uma mensagem privada, de um pedido de duelo e de um duelo encontrado. Esta definição aplica-se só a este dispositivo.",
+      toggle: "Ativar os sons de notificação",
+      message: "Mensagem privada",
+      challenge: "Pedido de duelo",
+      match: "Duelo encontrado",
     },
     spectators: {
       title: "Espectadores",

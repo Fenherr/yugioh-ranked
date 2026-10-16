@@ -1,5 +1,5 @@
 import { PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
-import { Dices } from "lucide-react";
+import { Dices, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  canViewDetails,
   type DiceStats,
   getDiceStats,
   getMatchHistory,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/stats";
 import { getT } from "@/i18n/server";
 import { getCurrentSeason, getSeasonHistory } from "@/lib/seasons";
+import { getSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/[lang]/profile/[username]">;
@@ -49,8 +51,24 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
   if (!profile) notFound();
 
   const page = parsePage(query.page);
-  const t = await getT();
-  const season = await getCurrentSeason();
+  const [t, season, session] = await Promise.all([getT(), getCurrentSeason(), getSession()]);
+
+  if (!(await canViewDetails(profile, session?.user ?? null))) {
+    return (
+      <>
+        <ProfileHeader profile={profile} season={season.number} />
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="size-4 text-muted-foreground" /> {t("profile.private.title")}
+            </CardTitle>
+            <CardDescription>{t("profile.private.text")}</CardDescription>
+          </CardHeader>
+        </Card>
+      </>
+    );
+  }
+
   const [dice, ratingHistory, history, pastSeasons] = await Promise.all([
     getDiceStats(profile.id),
     getRatingHistory(profile.id, season.startedAt),
@@ -69,6 +87,11 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
   return (
     <>
       <ProfileHeader profile={profile} season={season.number} />
+      {profile.profilePrivate && session?.user.id === profile.id && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Lock className="size-3.5" /> {t("profile.private.own")}
+        </p>
+      )}
       <StatsGrid profile={profile} dice={dice} />
 
       <Card>

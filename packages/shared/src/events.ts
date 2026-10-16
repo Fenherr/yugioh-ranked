@@ -109,6 +109,15 @@ export type ChatMessage = {
 
 export const CHAT_MAX_LENGTH = 500;
 
+/** Message du chat des spectateurs : réservé aux spectateurs, jamais montré aux joueurs ni enregistré en base. */
+export type SpectatorChatMessage = {
+  id: string;
+  matchId: string;
+  author: { id: string; name: string };
+  body: string;
+  createdAt: string;
+};
+
 // ─── Amis ─────────────────────────────────────────────────────────────
 
 /** En ligne (vert), en match (orange), hors ligne (gris). */
@@ -198,6 +207,8 @@ export interface ServerToClientEvents {
   /** `channel` : « duel » entre les deux joueurs, « spectate » entre un joueur et un judge. `to` : destinataire. */
   "rtc:signal": (payload: { matchId: string; from: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
   "chat:message": (message: ChatMessage) => void;
+  /** Chat des spectateurs (reçu uniquement par les spectateurs du match). */
+  "watch:chat-message": (message: SpectatorChatMessage) => void;
   /** Nombre de spectateurs présents dans la salle. */
   "match:spectators": (payload: { matchId: string; count: number }) => void;
   /** Liste des appels ouverts / pris en charge, envoyée aux judges abonnés. */
@@ -234,6 +245,9 @@ export interface ClientToServerEvents {
   /** Matchs en direct qu'il est possible de regarder. */
   "watch:list": (ack: Ack<LiveMatchSummary[]>) => void;
   "chat:send": (payload: { matchId: string; body: string }, ack: Ack) => void;
+  /** Chat des spectateurs : réservé aux spectateurs présents dans la salle du match. */
+  "watch:chat-history": (payload: { matchId: string }, ack: Ack<SpectatorChatMessage[]>) => void;
+  "watch:chat-send": (payload: { matchId: string; body: string }, ack: Ack) => void;
   /** Un joueur appelle un judge. */
   "judge:call": (payload: { matchId: string }, ack: Ack) => void;
   // Actions réservées aux judges et admins

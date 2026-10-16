@@ -7,6 +7,7 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, username } from "better-auth/plugins";
 import { linkEmail, sendEmail } from "./email";
 import { isForbiddenUsername } from "./forbidden-words";
+import { hashPassword, verifyPassword } from "./password";
 import { getEnabledSocialProviders } from "./social";
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from "./username";
 
@@ -24,6 +25,8 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: 8,
+    // Argon2id (au lieu du scrypt par défaut), avec migration transparente des anciens hachages.
+    password: { hash: hashPassword, verify: verifyPassword },
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       await sendEmail({

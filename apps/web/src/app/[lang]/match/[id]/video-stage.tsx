@@ -57,15 +57,19 @@ export function RemoteVideo({
   present,
   remoteMedia,
   opponentName,
+  fullscreenOverlay,
 }: {
   stream: MediaStream | null;
   status: PeerStatus;
   present: boolean;
   remoteMedia: RemoteMediaState;
   opponentName: string;
+  /** Affiché par-dessus la vidéo en plein écran seulement (gestion des PV). */
+  fullscreenOverlay?: React.ReactNode;
 }) {
   const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useIsFullscreen(containerRef);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [volume, setVolume] = useState(1);
   const [soundBlocked, setSoundBlocked] = useState(false);
@@ -122,7 +126,12 @@ export function RemoteVideo({
         {remoteMedia.micMuted && <MicOff className="size-3.5 text-destructive" aria-label={t("video.micOff")} />}
       </div>
 
-      <div className="absolute right-3 bottom-3 flex items-center gap-2 rounded-md bg-black/60 px-2 py-1 opacity-80 transition-opacity group-hover:opacity-100">
+      <div
+        className={cn(
+          "absolute right-3 bottom-3 flex items-center gap-2 rounded-md bg-black/60 px-2 py-1 opacity-80 transition-opacity group-hover:opacity-100",
+          fullscreen && fullscreenOverlay && "top-3 bottom-auto",
+        )}
+      >
         <button
           type="button"
           className="text-white"
@@ -153,8 +162,21 @@ export function RemoteVideo({
           <Maximize className="size-4" />
         </button>
       </div>
+
+      {fullscreen && fullscreenOverlay}
     </div>
   );
+}
+
+/** Vrai quand l'élément est affiché en plein écran. */
+export function useIsFullscreen(ref: React.RefObject<HTMLElement | null>) {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement !== null && document.fullscreenElement === ref.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [ref]);
+  return fullscreen;
 }
 
 export function LocalPreview({ media }: { media: LocalMedia }) {

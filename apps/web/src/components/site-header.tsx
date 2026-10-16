@@ -2,6 +2,7 @@
 
 import { Gavel, LogOut, Settings, Shield, Swords, User } from "lucide-react";
 import Link from "next/link";
+import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { FriendsPanel } from "@/components/friends/friends-panel";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -17,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useT } from "@/i18n/client";
 import { signOut, useSession } from "@/lib/auth-client";
+import { useSocketEvent } from "@/lib/realtime";
+import { playSound } from "@/lib/sounds";
 import { SITE_NAME } from "@/lib/site";
 
 export function SiteHeader() {
@@ -65,7 +68,21 @@ function Friends() {
   const { data: session } = useSession();
   // Réservé aux joueurs ayant choisi leur pseudo (les amis se trouvent par pseudo).
   if (!session?.user.username) return null;
-  return <FriendsPanel userId={session.user.id} />;
+  return (
+    <>
+      <FriendsPanel userId={session.user.id} />
+      <MatchFoundSound />
+    </>
+  );
+}
+
+/** Son « match trouvé », sur toutes les pages : la recherche continue quand on quitte la page Jouer. */
+function MatchFoundSound() {
+  useSocketEvent(
+    "match:found",
+    useCallback(() => playSound("match"), []),
+  );
+  return null;
 }
 
 function UserArea() {

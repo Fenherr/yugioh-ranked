@@ -5,6 +5,7 @@ import { Clock, Eye, Loader2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PlayerFeed } from "@/components/player-feed";
+import { SpectatorChat } from "@/components/spectator-chat";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n/client";
@@ -18,13 +19,15 @@ function outcomeLabel(t: ReturnType<typeof useT>, match: PublicMatch, outcome: M
   return null;
 }
 
-export function SpectatorRoom({ matchId }: { matchId: string }) {
+export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: string }) {
   const t = useT();
   const { socket, connected } = useSocket();
   const [match, setMatch] = useState<PublicMatch | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [spectators, setSpectators] = useState(0);
+  // Incrémenté à chaque entrée dans la salle (reconnexion comprise) : le chat redemande alors son historique.
+  const [joins, setJoins] = useState(0);
   const now = useServerClock(offset);
   // Appelé avant la jonction à la salle : l'écoute des offres vidéo des joueurs est déjà en place.
   const feeds = useSpectatorFeeds({ socket, connected, matchId, enabled: true });
@@ -34,6 +37,7 @@ export function SpectatorRoom({ matchId }: { matchId: string }) {
     socket.emit("match:join", { matchId }, (response) => {
       if (!response.ok) return setError(actionErrorMessage(response.error));
       setMatch(response.data);
+      setJoins((n) => n + 1);
       setOffset(new Date(response.data.serverNow).getTime() - Date.now());
     });
   }, [socket, connected, matchId]);
@@ -131,12 +135,14 @@ export function SpectatorRoom({ matchId }: { matchId: string }) {
       )}
 
       {!["COMPLETED", "CANCELLED"].includes(match.status) && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           {match.players.map((player, slot) => (
             <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
           ))}
         </div>
       )}
+
+      <SpectatorChat socket={socket} connected={connected} matchId={matchId} userId={userId} joins={joins} />
     </div>
   );
 }

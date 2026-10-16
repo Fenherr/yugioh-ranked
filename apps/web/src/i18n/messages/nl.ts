@@ -263,7 +263,7 @@ export const nl: Messages = {
     readyCheck: {
       title: "Ben je klaar?",
       waitingOpponent: "Wachten op je tegenstander",
-      text: "Plaats je camera boven je speelveld en controleer of je tegenstander het goed ziet. De klok van 50 minuten start zodra beide spelers klaar zijn. Antwoorden niet allebei binnen 2 minuten, dan wordt het duel geannuleerd zonder puntverlies.",
+      text: "Plaats je camera boven je speelveld en controleer of je tegenstander het goed ziet. De klok van 50 minuten start zodra beide spelers klaar zijn. Antwoorden niet allebei binnen 5 minuten, dan wordt het duel geannuleerd zonder puntverlies.",
       imReady: "Ik ben klaar",
       youAreReady: "Je bent klaar",
       cameraNeeded: "Zet je camera aan om je klaar te kunnen melden.",
@@ -331,6 +331,9 @@ export const nl: Messages = {
     me: "Ik",
   },
   lp: {
+    showBar: "LP tonen",
+    hideBar: "LP-balk verbergen",
+    fullscreenBar: "Levenspunten (volledig scherm)",
     game: "Game {game}",
     bo3Done: "Best of 3 afgelopen",
     noChange: "Geen wijziging in deze game.",
@@ -348,6 +351,7 @@ export const nl: Messages = {
     games: "Games:",
   },
   video: {
+    fullscreenOf: "Volledig scherm: speelveld van {name}",
     notConnected: "{name} is niet verbonden",
     unstable: "Instabiele verbinding, opnieuw verbinden…",
     connecting: "Verbinden met de camera van de tegenstander…",
@@ -402,9 +406,16 @@ export const nl: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Toeschouwerschat",
+      title: "Toeschouwerschat",
+      hint: "Onzichtbaar voor spelers",
+      empty: "Nog geen berichten. Bespreek het duel met de andere toeschouwers!",
+      placeholder: "Schrijf naar de andere toeschouwers…",
+    },
     title: "Live duels",
     metaMatch: "Live duel",
-    intro: "Bekijk lopende duels, met de speelvelden en stemmen van de spelers. Als toeschouwer heb je geen microfoon en geen chat: de spelers horen je niet. Hier staan alleen duels waarvan beide spelers toeschouwers toestaan.",
+    intro: "Bekijk lopende duels, met de speelvelden en stemmen van de spelers. Als toeschouwer heb je geen microfoon: de spelers horen je niet. In een chat alleen voor toeschouwers kun je praten zonder dat de spelers het zien. Hier staan alleen duels waarvan beide spelers toeschouwers toestaan.",
     none: "Op dit moment geen live duels.",
     sortBy: "Sorteren op",
     sortRating: "Gemiddelde rating",
@@ -466,6 +477,11 @@ export const nl: Messages = {
     placement: "In plaatsing ({played}/{total} duels)",
   },
   profile: {
+    private: {
+      title: "Privéprofiel",
+      text: "Dit profiel is privé: alleen vrienden zien de statistieken en de duelgeschiedenis.",
+      own: "Je profiel is privé: alleen je vrienden zien je statistieken en je geschiedenis.",
+    },
     metaTitle: "Profiel van {name}",
     notFound: {
       title: "Speler niet gevonden",
@@ -545,6 +561,28 @@ export const nl: Messages = {
       length: "Het wachtwoord moet 8 tot 128 tekens lang zijn.",
       exists: "Dit account heeft al een wachtwoord.",
       set: "Wachtwoord opgeslagen: je kunt nu ook met je e-mailadres inloggen.",
+    },
+    privacy: {
+      title: "Profielprivacy",
+      text: "Een privéprofiel toont andere spelers alleen je gebruikersnaam, foto, rating en positie (die op de ranglijst staan). Statistieken, ratingcurve en duelgeschiedenis blijven zichtbaar voor je vrienden.",
+      toggle: "Mijn profiel privé maken",
+      on: "Privéprofiel: alleen je vrienden zien je statistieken.",
+      off: "Openbaar profiel.",
+    },
+    camera: {
+      title: "Camera's tijdens het duel",
+      text: "Standaard wordt de camera van je tegenstander groot getoond en die van jou kleiner ernaast. Je kunt ze allebei even groot tonen.",
+      toggle: "Mijn camera even groot tonen als die van de tegenstander",
+      on: "Beide camera's worden even groot.",
+      off: "Camera van de tegenstander groot.",
+    },
+    sounds: {
+      title: "Geluiden",
+      text: "Een geluid waarschuwt je bij een privébericht, een duelverzoek en een gevonden duel. Deze instelling geldt alleen voor dit apparaat.",
+      toggle: "Meldingsgeluiden inschakelen",
+      message: "Privébericht",
+      challenge: "Duelverzoek",
+      match: "Duel gevonden",
     },
     spectators: {
       title: "Toeschouwers",

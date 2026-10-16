@@ -8,11 +8,12 @@
     "start": "dotenv -e ../../.env -- next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:unit": "dotenv -e ../../.env -- tsx --conditions=react-server --test src/i18n/messages.test.ts src/lib/seasons.test.ts",
+    "test:unit": "dotenv -e ../../.env -- tsx --conditions=react-server --test src/i18n/messages.test.ts src/lib/seasons.test.ts src/lib/password.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@node-rs/argon2": "^2.0.2",
     "@ygo/db": "^0.0.0",
     "@ygo/shared": "^0.0.0",
     "better-auth": "^1.7.7",

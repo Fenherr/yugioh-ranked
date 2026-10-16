@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/session";
 import { USERNAME_CHANGE_COOLDOWN_DAYS } from "@/lib/username";
 import { AvatarForm, PasswordForm, UsernameForm } from "./account-forms";
 import { DeleteAccount } from "./delete-account";
-import { SpectatorToggle } from "./spectator-toggle";
+import { PreferenceToggle, SoundToggle } from "./preferences";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("nav.settings") };
@@ -31,10 +31,18 @@ async function Settings() {
   const user = await requireUser();
   await connection();
   const t = await getT();
-  const [{ allowSpectators, username, displayUsername, usernameChangedAt, image }, credentials] = await Promise.all([
+  const [{ allowSpectators, profilePrivate, equalCameraSize, username, displayUsername, usernameChangedAt, image }, credentials] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: user.id },
-      select: { allowSpectators: true, username: true, displayUsername: true, usernameChangedAt: true, image: true },
+      select: {
+        allowSpectators: true,
+        profilePrivate: true,
+        equalCameraSize: true,
+        username: true,
+        displayUsername: true,
+        usernameChangedAt: true,
+        image: true,
+      },
     }),
     prisma.account.count({ where: { userId: user.id, providerId: "credential" } }),
   ]);
@@ -92,7 +100,52 @@ async function Settings() {
         <CardDescription>{t("settings.spectators.text")}</CardDescription>
       </CardHeader>
       <CardContent>
-        <SpectatorToggle initial={allowSpectators} />
+        <PreferenceToggle
+          preference="allowSpectators"
+          initial={allowSpectators}
+          label={t("settings.spectators.toggle")}
+          onText={t("settings.spectators.on")}
+          offText={t("settings.spectators.off")}
+        />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.privacy.title")}</CardTitle>
+        <CardDescription>{t("settings.privacy.text")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <PreferenceToggle
+          preference="profilePrivate"
+          initial={profilePrivate}
+          label={t("settings.privacy.toggle")}
+          onText={t("settings.privacy.on")}
+          offText={t("settings.privacy.off")}
+        />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.camera.title")}</CardTitle>
+        <CardDescription>{t("settings.camera.text")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <PreferenceToggle
+          preference="equalCameraSize"
+          initial={equalCameraSize}
+          label={t("settings.camera.toggle")}
+          onText={t("settings.camera.on")}
+          offText={t("settings.camera.off")}
+        />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.sounds.title")}</CardTitle>
+        <CardDescription>{t("settings.sounds.text")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SoundToggle />
       </CardContent>
     </Card>
     <Card className="border-destructive/40">

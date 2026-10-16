@@ -97,9 +97,14 @@ export async function setPasswordAction(newPassword: string): Promise<Result> {
   return { ok: true, message: t("settings.password.set") };
 }
 
-export async function setAllowSpectatorsAction(allow: boolean): Promise<{ ok: boolean }> {
+/** Préférences du compte modifiables par un simple interrupteur. */
+const PREFERENCES = ["allowSpectators", "profilePrivate", "equalCameraSize"] as const;
+export type Preference = (typeof PREFERENCES)[number];
+
+export async function setPreferenceAction(preference: Preference, value: boolean): Promise<{ ok: boolean }> {
   const user = await requireUser();
-  await prisma.user.update({ where: { id: user.id }, data: { allowSpectators: Boolean(allow) } });
+  if (!PREFERENCES.includes(preference)) return { ok: false };
+  await prisma.user.update({ where: { id: user.id }, data: { [preference]: value === true } });
   refresh();
   return { ok: true };
 }

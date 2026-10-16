@@ -1,7 +1,7 @@
 "use client";
 
 import { type LiveCommand, type LiveState, liveWinner, type Slot, STARTING_LP } from "@ygo/shared";
-import { Divide, Minus, Plus, RotateCcw, Skull, Undo2 } from "lucide-react";
+import { Clock, Divide, EyeOff, Heart, Minus, Plus, RotateCcw, Skull, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
@@ -85,7 +85,8 @@ export function OpponentLp({ live, slot, name }: { live: LiveState; slot: Slot; 
   );
 }
 
-export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Slot; send: Send; disabled: boolean }) {
+/** Saisie de ses propres PV : état partagé par le panneau normal et la barre du plein écran. */
+function useMyLp(live: LiveState, slot: Slot, send: Send, disabled: boolean) {
   const t = useT();
   const [amount, setAmount] = useState("");
   const lp = live.lp[slot];
@@ -93,16 +94,24 @@ export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Sl
   const locked = disabled || decided;
   const parsed = Number.parseInt(amount, 10);
   const valid = Number.isInteger(parsed) && parsed > 0;
-
-  const lastGame = live.gameLog.at(-1);
-  const canUndoGame =
-    !disabled && lastGame?.loser === slot && !live.history.some((e) => e.game > lastGame.game);
   const canUndoLp = !locked && live.history.some((e) => e.slot === slot && e.game === live.game);
 
   async function apply(sign: -1 | 1) {
     if (!valid) return;
     if (await send({ type: "LP", op: { kind: "delta", amount: sign * parsed } })) setAmount("");
   }
+  const gameLost = () => {
+    if (window.confirm(t("lp.gameLostConfirm"))) void send({ type: "GAME_LOST" });
+  };
+  return { lp, decided, locked, amount, setAmount, valid, canUndoLp, apply, gameLost };
+}
+
+export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Slot; send: Send; disabled: boolean }) {
+  const t = useT();
+  const { lp, decided, locked, amount, setAmount, valid, canUndoLp, apply, gameLost } = useMyLp(live, slot, send, disabled);
+  const lastGame = live.gameLog.at(-1);
+  const canUndoGame =
+    !disabled && lastGame?.loser === slot && !live.history.some((e) => e.game > lastGame.game);
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-card p-4">
@@ -163,11 +172,7 @@ export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Sl
           size="sm"
           className="ml-auto"
           disabled={locked}
-          onClick={() => {
-            if (window.confirm(t("lp.gameLostConfirm"))) {
-              void send({ type: "GAME_LOST" });
-            }
-          }}
+          onClick={gameLost}
         >
           <Skull /> {t("lp.gameLost")}
         </Button>
@@ -186,6 +191,124 @@ export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Sl
       {lp === 0 && !decided && (
         <p className="text-xs text-destructive">{t("lp.zero")}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Barre des PV en plein écran (vidéo de l'adversaire) : PV des deux joueurs, manches, chrono, et saisie
+ * de ses propres PV sans quitter le plein écran. Repliable pour dégager la vidéo.
+ */
+export function FullscreenLp({
+  live,
+  mySlot,
+  send,
+  disabled,
+  myName,
+  opponentName,
+  clock,
+}: {
+  live: LiveState;
+  mySlot: Slot;
+  send: Send;
+  disabled: boolean;
+  myName: string;
+  opponentName: string;
+  clock: string | null;
+}) {
+  const t = useT();
+  const [hidden, setHidden] = useState(false);
+  const { lp, locked, amount, setAmount, valid, canUndoLp, apply, gameLost } = useMyLp(live, mySlot, send, disabled);
+  const opp: Slot = mySlot === 0 ? 1 : 0;
+
+  if (hidden) {
+    return (
+      <Button size="sm" variant="secondary" className="absolute bottom-3 left-3" onClick={() => setHidden(false)}>
+        <Heart /> {t("lp.showBar")}
+      </Button>
+    );
+  }
+
+  const value = (n: number) => (
+    <span className={cn("font-mono text-3xl font-bold tabular-nums", n === 0 ? "text-destructive" : n <= STARTING_LP / 4 && "text-orange-400")}>
+      {n.toLocaleString(t.intl)}
+    </span>
+  );
+
+  return (
+    <div
+      role="region"
+      aria-label={t("lp.fullscreenBar")}
+      className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-x-6 gap-y-2 bg-black/75 px-4 py-3 text-white backdrop-blur-sm"
+    >
+      <div className="flex flex-col leading-tight">
+        <span className="text-xs text-white/70">{opponentName}</span>
+        <span aria-label={t("lp.of", { name: opponentName })}>{value(live.lp[opp])}</span>
+      </div>
+      <div className="flex flex-col items-center leading-tight">
+        <span className="font-mono text-lg font-semibold tabular-nums">
+          {live.games[mySlot]} – {live.games[opp]}
+        </span>
+        {clock && (
+          <span className="flex items-center gap-1 font-mono text-sm tabular-nums text-white/80">
+            <Clock className="size-3.5" /> {clock}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col leading-tight">
+        <span className="text-xs text-white/70">{myName}</span>
+        <span aria-label={t("lp.yours")}>{value(lp)}</span>
+      </div>
+
+      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        {QUICK_DAMAGE.map((damage) => (
+          <Button
+            key={damage}
+            variant="secondary"
+            size="sm"
+            disabled={locked}
+            onClick={() => send({ type: "LP", op: { kind: "delta", amount: -damage } })}
+          >
+            −{damage.toLocaleString(t.intl)}
+          </Button>
+        ))}
+        <Button variant="secondary" size="sm" disabled={locked} onClick={() => send({ type: "LP", op: { kind: "halve" } })}>
+          <Divide /> ½
+        </Button>
+        <form
+          className="flex gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void apply(-1);
+          }}
+        >
+          <input
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder={t("lp.amount")}
+            aria-label={t("lp.amountLabel")}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            disabled={locked}
+            className="h-8 w-24 rounded-md border border-white/20 bg-black/40 px-2 font-mono text-sm"
+          />
+          <Button type="submit" size="sm" variant="destructive" disabled={locked || !valid} aria-label={t("lp.remove")}>
+            <Minus />
+          </Button>
+          <Button type="button" size="sm" variant="secondary" disabled={locked || !valid} onClick={() => apply(1)} aria-label={t("lp.add")}>
+            <Plus />
+          </Button>
+        </form>
+        <Button variant="secondary" size="sm" disabled={!canUndoLp} onClick={() => send({ type: "LP_UNDO" })} aria-label={t("lp.undo")}>
+          <Undo2 />
+        </Button>
+        <Button variant={lp === 0 ? "destructive" : "secondary"} size="sm" disabled={locked} onClick={gameLost}>
+          <Skull /> {t("lp.gameLost")}
+        </Button>
+        <Button variant="ghost" size="icon-sm" className="text-white" aria-label={t("lp.hideBar")} onClick={() => setHidden(true)}>
+          <EyeOff />
+        </Button>
+      </div>
     </div>
   );
 }

@@ -266,7 +266,7 @@ export const pl: Messages = {
     readyCheck: {
       title: "Jesteś gotowy?",
       waitingOpponent: "Oczekiwanie na przeciwnika",
-      text: "Ustaw kamerę nad swoim polem i sprawdź, czy przeciwnik dobrze je widzi. 50-minutowy zegar startuje, gdy obaj gracze są gotowi. Jeśli obaj nie odpowiedzą w ciągu 2 minut, pojedynek zostanie anulowany bez utraty punktów.",
+      text: "Ustaw kamerę nad swoim polem i sprawdź, czy przeciwnik dobrze je widzi. 50-minutowy zegar startuje, gdy obaj gracze są gotowi. Jeśli obaj nie odpowiedzą w ciągu 5 minut, pojedynek zostanie anulowany bez utraty punktów.",
       imReady: "Jestem gotowy",
       youAreReady: "Jesteś gotowy",
       cameraNeeded: "Włącz kamerę, aby zgłosić gotowość.",
@@ -334,6 +334,9 @@ export const pl: Messages = {
     me: "Ja",
   },
   lp: {
+    showBar: "Pokaż LP",
+    hideBar: "Ukryj pasek LP",
+    fullscreenBar: "Punkty życia (pełny ekran)",
     game: "Gra {game}",
     bo3Done: "Bo3 zakończone",
     noChange: "Brak zmian w tej grze.",
@@ -351,6 +354,7 @@ export const pl: Messages = {
     games: "Gry:",
   },
   video: {
+    fullscreenOf: "Pełny ekran: pole gracza {name}",
     notConnected: "{name} nie jest połączony",
     unstable: "Niestabilne połączenie, ponowne łączenie…",
     connecting: "Łączenie z kamerą przeciwnika…",
@@ -412,9 +416,16 @@ export const pl: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Czat widzów",
+      title: "Czat widzów",
+      hint: "Niewidoczny dla graczy",
+      empty: "Brak wiadomości. Komentuj pojedynek z innymi widzami!",
+      placeholder: "Napisz do innych widzów…",
+    },
     title: "Pojedynki na żywo",
     metaMatch: "Pojedynek na żywo",
-    intro: "Oglądaj trwające pojedynki wraz z polami i głosami graczy. Jako widz nie masz mikrofonu ani czatu: gracze cię nie słyszą. Widoczne są tu tylko pojedynki, w których obaj gracze zezwalają na widzów.",
+    intro: "Oglądaj trwające pojedynki wraz z polami i głosami graczy. Jako widz nie masz mikrofonu: gracze cię nie słyszą. Czat tylko dla widzów pozwala wam rozmawiać, a gracze go nie widzą. Widoczne są tu tylko pojedynki, w których obaj gracze zezwalają na widzów.",
     none: "Brak pojedynków na żywo.",
     sortBy: "Sortuj według",
     sortRating: "Średni ranking",
@@ -478,6 +489,11 @@ export const pl: Messages = {
     placement: "Kwalifikacje ({played}/{total} pojedynków)",
   },
   profile: {
+    private: {
+      title: "Profil prywatny",
+      text: "Ten profil jest prywatny: statystyki i historię pojedynków widzą tylko znajomi.",
+      own: "Twój profil jest prywatny: tylko twoi znajomi widzą twoje statystyki i historię.",
+    },
     metaTitle: "Profil gracza {name}",
     notFound: {
       title: "Nie znaleziono gracza",
@@ -559,6 +575,28 @@ export const pl: Messages = {
       length: "Hasło musi mieć od 8 do 128 znaków.",
       exists: "To konto ma już hasło.",
       set: "Hasło zapisane: możesz teraz logować się także e-mailem.",
+    },
+    privacy: {
+      title: "Prywatność profilu",
+      text: "Profil prywatny pokazuje innym graczom tylko twoją nazwę użytkownika, zdjęcie, punkty rankingowe i pozycję (widoczne w rankingu). Statystyki, wykres punktów i historia pojedynków pozostają widoczne dla twoich znajomych.",
+      toggle: "Ustaw mój profil jako prywatny",
+      on: "Profil prywatny: tylko twoi znajomi widzą twoje statystyki.",
+      off: "Profil publiczny.",
+    },
+    camera: {
+      title: "Kamery w pojedynku",
+      text: "Domyślnie kamera przeciwnika jest wyświetlana duża, a twoja mniejsza obok. Możesz wyświetlać obie w tym samym rozmiarze.",
+      toggle: "Wyświetlaj moją kamerę w tym samym rozmiarze co kamerę przeciwnika",
+      on: "Obie kamery będą tego samego rozmiaru.",
+      off: "Kamera przeciwnika duża.",
+    },
+    sounds: {
+      title: "Dźwięki",
+      text: "Dźwięk powiadamia o prywatnej wiadomości, prośbie o pojedynek i znalezionym pojedynku. To ustawienie dotyczy tylko tego urządzenia.",
+      toggle: "Włącz dźwięki powiadomień",
+      message: "Prywatna wiadomość",
+      challenge: "Prośba o pojedynek",
+      match: "Znaleziono pojedynek",
     },
     spectators: {
       title: "Widzowie",

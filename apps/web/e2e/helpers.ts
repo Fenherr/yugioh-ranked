@@ -47,7 +47,8 @@ export async function resetTestPlayers(baseURL?: string) {
     );
     await db.query(
       `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true,
-              banned = false, "banReason" = NULL, "banExpires" = NULL, "allowSpectators" = true
+              banned = false, "banReason" = NULL, "banExpires" = NULL, "allowSpectators" = true,
+              "profilePrivate" = false, "equalCameraSize" = false
        WHERE id = ANY($1)`,
       [ids],
     );

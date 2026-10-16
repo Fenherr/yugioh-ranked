@@ -1,8 +1,8 @@
 "use client";
 
 import type { PublicPlayer } from "@ygo/shared";
-import { Loader2, Volume2, VolumeX } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Maximize, Volume2, VolumeX } from "lucide-react";
+import { useRef, useState } from "react";
 import { StreamVideo } from "@/app/[lang]/match/[id]/video-stage";
 import { useT } from "@/i18n/client";
 
@@ -10,9 +10,10 @@ import { useT } from "@/i18n/client";
 export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer; stream: MediaStream | null; lp: number; games: number }) {
   const t = useT();
   const [muted, setMuted] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative aspect-video overflow-hidden rounded-xl border bg-black">
+      <div ref={containerRef} className="relative aspect-video overflow-hidden rounded-xl border bg-black">
         {stream ? (
           <StreamVideo stream={stream} muted={muted} onAutoplayBlocked={() => setMuted(true)} className="size-full object-contain" />
         ) : (
@@ -22,14 +23,27 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
         )}
         <span className="absolute top-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">{player.username}</span>
         {stream && (
-          <button
-            type="button"
-            className="absolute right-2 bottom-2 rounded bg-black/60 p-1 text-white"
-            aria-label={muted ? t("video.unmuteOf", { name: player.username }) : t("video.muteOf", { name: player.username })}
-            onClick={() => setMuted((m) => !m)}
-          >
-            {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-          </button>
+          <div className="absolute right-2 bottom-2 flex gap-1">
+            <button
+              type="button"
+              className="rounded bg-black/60 p-1 text-white"
+              aria-label={muted ? t("video.unmuteOf", { name: player.username }) : t("video.muteOf", { name: player.username })}
+              onClick={() => setMuted((m) => !m)}
+            >
+              {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            </button>
+            <button
+              type="button"
+              className="rounded bg-black/60 p-1 text-white"
+              aria-label={t("video.fullscreenOf", { name: player.username })}
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen();
+                else void containerRef.current?.requestFullscreen();
+              }}
+            >
+              <Maximize className="size-4" />
+            </button>
+          </div>
         )}
       </div>
       <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">

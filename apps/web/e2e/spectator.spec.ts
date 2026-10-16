@@ -60,6 +60,20 @@ test("un membre regarde un duel en direct : vidéo, son, PV, chat privé, résul
   await viewer.page.waitForTimeout(500);
   await expect(viewer.page.getByText("Message privé entre joueurs")).toHaveCount(0);
 
+  // Le chat des spectateurs, lui, n'arrive pas aux joueurs.
+  const spectatorChat = viewer.page.getByRole("region", { name: "Chat des spectateurs" });
+  await spectatorChat.getByLabel("Message").fill("Quel duel !");
+  await spectatorChat.getByLabel("Message").press("Enter");
+  await expect(spectatorChat.getByText("Quel duel !")).toBeVisible();
+  // Après un rechargement, l'historique du chat est conservé.
+  await viewer.page.reload();
+  await expect(viewer.page.getByRole("region", { name: "Chat des spectateurs" }).getByText("Quel duel !")).toBeVisible();
+  for (const page of [p1, p2]) await expect(page.getByText("Quel duel !")).toHaveCount(0);
+  if (process.env.E2E_SCREENSHOTS) {
+    await viewer.page.setViewportSize({ width: 1600, height: 1000 });
+    await viewer.page.screenshot({ path: "test-results/spectateur-chat.png", fullPage: true });
+  }
+
   // Fin du match : le spectateur voit le résultat.
   await p1.getByRole("button", { name: "Abandonner" }).click();
   await expect(viewer.page.getByText("Victoire de testeur2")).toBeVisible();

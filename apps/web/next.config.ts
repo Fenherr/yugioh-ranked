@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   transpilePackages: ["@ygo/db", "@ygo/shared"],
-  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "@node-rs/argon2"],
   turbopack: {
     rules: {
       "*.css": {

@@ -1,3 +1,4 @@
+import { prisma } from "@ygo/db";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getT } from "@/i18n/server";
@@ -20,5 +21,6 @@ export default function MatchPage({ params }: PageProps<"/[lang]/match/[id]">) {
 
 async function MatchGate({ params }: { params: PageProps<"/[lang]/match/[id]">["params"] }) {
   const [{ id }, user] = await Promise.all([params, requireUser()]);
-  return <MatchRoom matchId={id} userId={user.id} />;
+  const { equalCameraSize } = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { equalCameraSize: true } });
+  return <MatchRoom matchId={id} userId={user.id} equalCameras={equalCameraSize} />;
 }

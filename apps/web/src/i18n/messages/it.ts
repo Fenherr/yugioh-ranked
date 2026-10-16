@@ -263,7 +263,7 @@ export const it: Messages = {
     readyCheck: {
       title: "Sei pronto?",
       waitingOpponent: "In attesa del tuo avversario",
-      text: "Posiziona la telecamera sopra il tuo campo e verifica che il tuo avversario lo veda bene. Il timer di 50 minuti parte appena entrambi i giocatori sono pronti. Se entrambi non rispondono entro 2 minuti, il duello viene annullato senza perdita di punti.",
+      text: "Posiziona la telecamera sopra il tuo campo e verifica che il tuo avversario lo veda bene. Il timer di 50 minuti parte appena entrambi i giocatori sono pronti. Se entrambi non rispondono entro 5 minuti, il duello viene annullato senza perdita di punti.",
       imReady: "Sono pronto",
       youAreReady: "Sei pronto",
       cameraNeeded: "Attiva la telecamera per poterti dichiarare pronto.",
@@ -331,6 +331,9 @@ export const it: Messages = {
     me: "Io",
   },
   lp: {
+    showBar: "Mostra i LP",
+    hideBar: "Nascondi la barra dei LP",
+    fullscreenBar: "Life point (schermo intero)",
     game: "Partita {game}",
     bo3Done: "Meglio dei 3 concluso",
     noChange: "Nessuna modifica in questa partita.",
@@ -348,6 +351,7 @@ export const it: Messages = {
     games: "Partite:",
   },
   video: {
+    fullscreenOf: "Schermo intero: campo di {name}",
     notConnected: "{name} non è connesso",
     unstable: "Connessione instabile, riconnessione…",
     connecting: "Connessione alla telecamera dell'avversario…",
@@ -402,9 +406,16 @@ export const it: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Chat degli spettatori",
+      title: "Chat degli spettatori",
+      hint: "Invisibile ai giocatori",
+      empty: "Ancora nessun messaggio. Commenta il duello con gli altri spettatori!",
+      placeholder: "Scrivi agli altri spettatori…",
+    },
     title: "Duelli in diretta",
     metaMatch: "Duello in diretta",
-    intro: "Guarda i duelli in corso, con i campi e le voci dei giocatori. Come spettatore non hai né microfono né chat: i giocatori non ti sentono. Qui compaiono solo i duelli i cui due giocatori accettano spettatori.",
+    intro: "Guarda i duelli in corso, con i campi e le voci dei giocatori. Come spettatore non hai il microfono: i giocatori non ti sentono. Una chat riservata agli spettatori vi permette di parlare senza che i giocatori la vedano. Qui compaiono solo i duelli i cui due giocatori accettano spettatori.",
     none: "Nessun duello in diretta al momento.",
     sortBy: "Ordina per",
     sortRating: "Punteggio medio",
@@ -466,6 +477,11 @@ export const it: Messages = {
     placement: "In piazzamento ({played}/{total} duelli)",
   },
   profile: {
+    private: {
+      title: "Profilo privato",
+      text: "Questo profilo è privato: solo gli amici vedono le statistiche e lo storico dei duelli.",
+      own: "Il tuo profilo è privato: solo i tuoi amici vedono le tue statistiche e il tuo storico.",
+    },
     metaTitle: "Profilo di {name}",
     notFound: {
       title: "Giocatore non trovato",
@@ -545,6 +561,28 @@ export const it: Messages = {
       length: "La password deve avere da 8 a 128 caratteri.",
       exists: "Questo account ha già una password.",
       set: "Password salvata: ora puoi accedere anche con la tua email.",
+    },
+    privacy: {
+      title: "Privacy del profilo",
+      text: "Un profilo privato mostra agli altri giocatori solo il tuo nome utente, la tua foto, il tuo punteggio e la tua posizione (che compaiono in classifica). Statistiche, curva del punteggio e storico dei duelli restano visibili ai tuoi amici.",
+      toggle: "Rendi privato il mio profilo",
+      on: "Profilo privato: solo i tuoi amici vedono le tue statistiche.",
+      off: "Profilo pubblico.",
+    },
+    camera: {
+      title: "Telecamere in duello",
+      text: "Per impostazione predefinita, la telecamera dell'avversario è mostrata in grande e la tua più piccola accanto. Puoi mostrarle entrambe della stessa dimensione.",
+      toggle: "Mostra la mia telecamera della stessa dimensione di quella dell'avversario",
+      on: "Le due telecamere avranno la stessa dimensione.",
+      off: "Telecamera dell'avversario in grande.",
+    },
+    sounds: {
+      title: "Suoni",
+      text: "Un suono ti avvisa di un messaggio privato, di una richiesta di duello e di un duello trovato. Questa impostazione vale solo per questo dispositivo.",
+      toggle: "Attiva i suoni di notifica",
+      message: "Messaggio privato",
+      challenge: "Richiesta di duello",
+      match: "Duello trovato",
     },
     spectators: {
       title: "Spettatori",

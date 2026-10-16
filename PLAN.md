@@ -7,7 +7,7 @@
 | Sujet | Règle |
 |---|---|
 | Format | **Bo3** (2 manches gagnantes), PV à 8000 au début de chaque manche |
-| Ready check | Après le matchmaking, chaque joueur a **2 min** pour cliquer « Prêt ». Sinon → match **annulé**, aucun point gagné/perdu |
+| Ready check | Après le matchmaking, chaque joueur a **5 min** (temps de préparation) pour cliquer « Prêt ». Sinon → match **annulé**, aucun point gagné/perdu |
 | Chrono | **50 min**, démarre quand les 2 joueurs sont prêts. À 0:00 → **arrêt immédiat**, passage en saisie du résultat |
 | Fin du temps | Si aucun joueur n'a 2 manches gagnées → **défaite pour les deux** (même à 1-0) |
 | Saisie du résultat | Le gagnant déclare sa victoire (score 2-0 / 2-1 + qui a gagné au dé). Si personne ne saisit rien en **5 min** : chrono écoulé → **défaite des deux** ; match terminé avant la fin du chrono → **annulé** |
@@ -30,7 +30,7 @@
 ```mermaid
 stateDiagram-v2
     [*] --> READY_CHECK: adversaire trouvé
-    READY_CHECK --> CANCELLED: 2 min écoulées sans les 2 « Prêt »
+    READY_CHECK --> CANCELLED: 5 min écoulées sans les 2 « Prêt »
     READY_CHECK --> IN_PROGRESS: les 2 joueurs prêts (chrono 50 min)
     IN_PROGRESS --> AWAITING_CONFIRMATION: un joueur déclare sa victoire
     IN_PROGRESS --> COMPLETED: abandon
@@ -155,7 +155,7 @@ L'état « chaud » d'un match en cours (PV, manches, sockets connectés) vit da
 └───────────────────────────────────────────────────────────┘
 ```
 
-- **Avant le « Prêt »** : prévisualisation de sa caméra et de son micro, choix des périphériques. Le bouton « Prêt » ne s'active que si la caméra fonctionne. Un compte à rebours de 2 min est affiché.
+- **Avant le « Prêt »** : prévisualisation de sa caméra et de son micro, choix des périphériques. Le bouton « Prêt » ne s'active que si la caméra fonctionne. Un compte à rebours de 5 min est affiché.
 - **PV** : modifiés via le serveur (`lp:change`), qui diffuse le nouvel état aux deux joueurs. Historique avec annulation de la dernière action. Calculatrice (saisie libre, diviser par 2).
 - **Manches** : quand un joueur clique « Manche perdue » (ou que ses PV tombent à 0, confirmé par une popup), le score est mis à jour et les PV sont remis à 8000. À 2 manches, la déclaration de victoire est pré-remplie (score + question du dé).
 - **Chrono** : le serveur envoie `endsAt` et le client calcule l'affichage en corrigeant le décalage d'horloge. Alerte visuelle à 5 min et à 1 min.

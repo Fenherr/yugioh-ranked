@@ -110,6 +110,7 @@ export const getProfile = cache(async (username: string) => {
       createdAt: true,
       banned: true,
       banExpires: true,
+      profilePrivate: true,
     },
   });
   if (!user?.username) return null;
@@ -288,4 +289,24 @@ export function parsePage(value: string | string[] | undefined) {
 export function parseTier(value: string | string[] | undefined): TierName | null {
   const raw = Array.isArray(value) ? value[0] : value;
   return TIERS.some((t) => t.name === raw) ? (raw as TierName) : null;
+}
+
+/**
+ * Profil privé : statistiques, courbe et historique visibles seulement du joueur, de ses amis et des admins.
+ * Le pseudo, la photo, la cote et le rang restent publics (ils figurent de toute façon au classement).
+ */
+export async function canViewDetails(profile: { id: string; profilePrivate: boolean }, viewer: { id: string; role?: string | null } | null) {
+  if (!profile.profilePrivate) return true;
+  if (!viewer) return false;
+  if (viewer.id === profile.id || viewer.role === "admin") return true;
+  const friendship = await prisma.friendship.count({
+    where: {
+      status: "ACCEPTED",
+      OR: [
+        { requesterId: viewer.id, addresseeId: profile.id },
+        { requesterId: profile.id, addresseeId: viewer.id },
+      ],
+    },
+  });
+  return friendship > 0;
 }

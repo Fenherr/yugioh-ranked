@@ -46,7 +46,10 @@ Interface en 8 langues : français (langue source), anglais, allemand, espagnol,
 - **Pseudo** : modifiable une fois tous les 30 jours (les majuscules restent libres) ; l'ancien pseudo redevient disponible. L'API Better Auth ne permet plus de le changer (`immutableUsername`) : seul le choix initial (inscription, première connexion Discord / Google) et les Réglages le fixent.
 - **Mots interdits** : insultes et propos haineux (8 langues), usurpation de rôle (admin, modo, judge, officiel…) et Konami, détectés même déguisés (`c0nn4rd`, accents, lettres répétées). Liste intégrée dans `packages/shared/src/forbidden-words.ts`, complétée par l'admin (Administration → Mots interdits, avec un testeur de pseudo). Vérifiés à l'inscription, au choix et au changement de pseudo.
 - **Photo de profil** : PNG, JPEG, WebP ou GIF, recadrée en carré de 256 px et compressée dans le navigateur, stockée en base (table `avatar`) et servie par `/api/avatars/<id>` (adresse versionnée, mise en cache). L'admin peut retirer la photo d'un joueur (Administration → Joueurs).
-- **Mot de passe** : changement (ancien mot de passe demandé, autres appareils déconnectés) ; un compte Discord / Google peut en définir un.
+- **Mot de passe** : changement (ancien mot de passe demandé, autres appareils déconnectés) ; un compte Discord / Google peut en définir un. Hachage **Argon2id** (64 Mio, 3 passes, sel aléatoire ; `apps/web/src/lib/password.ts`) ; les anciens hachages scrypt sont acceptés puis convertis à la connexion suivante.
+- **Profil privé** : seuls le joueur, ses amis et les admins voient ses statistiques, sa courbe de cote, ses saisons passées et son historique ; les autres ne voient que l'en-tête (pseudo, photo, palier, cote, rang), qui figure de toute façon au classement.
+- **Caméras de même taille** : en match, sa propre caméra affichée à la même taille que celle de l'adversaire (côte à côte) au lieu de la vignette à droite. Quel que soit ce réglage, la vidéo de l'adversaire en **plein écran** garde une barre des PV (PV des deux joueurs, manches, chrono, dégâts rapides, saisie, annulation, manche perdue), repliable.
+- **Sons** : message privé, demande de duel, match trouvé (synthétisés avec Web Audio, `apps/web/src/lib/sounds.ts`) ; désactivables, préférence propre à l'appareil (stockage local), boutons pour les écouter.
 
 ## Amis
 
@@ -82,7 +85,9 @@ Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre 
 
 Les membres connectés peuvent regarder les matchs en cours (lien « En direct » dans l'en-tête, `/watch`) : les deux terrains, le son des joueurs, les PV, les manches et le chrono.
 
-- **Liste** : cote moyenne de chaque affiche (avec son palier), temps restant au chrono, classé ou non ; tri par cote moyenne ou par temps restant. Les spectateurs n'ont ni micro ni chat : les joueurs ne les entendent pas.
+- **Liste** : cote moyenne de chaque affiche (avec son palier), temps restant au chrono, classé ou non ; tri par cote moyenne ou par temps restant. Les spectateurs n'ont pas de micro : les joueurs ne les entendent pas.
+- **Salle** : les deux caméras côte à côte sur toute la largeur de l'écran (jusqu'à 1 800 px), chacune avec un bouton plein écran.
+- **Chat des spectateurs** : entre spectateurs (les judges et admins présents le lisent aussi), **jamais transmis aux joueurs**, pour qu'aucun conseil ne leur parvienne. Éphémère : 100 derniers messages par match, gardés 24 h dans Redis, retrouvés après un rechargement de page.
 - **5 spectateurs au plus** par match : la vidéo passe en pair-à-pair, chaque joueur envoie une version allégée (≈ 0,5 Mb/s) à chaque spectateur. Les judges ne comptent pas dans cette limite et reçoivent la pleine qualité.
 - **Consentement** : Réglages → « Autoriser les spectateurs » (activé par défaut). Si l'un des deux joueurs refuse, le match n'apparaît pas et son adresse est refusée.
 - Le **chat des joueurs reste privé** (joueurs et judge uniquement) ; les joueurs voient combien de spectateurs les regardent.
@@ -126,7 +131,7 @@ Deux comptes (`testeur1`, `testeur2`, voir `apps/web/e2e/fixtures.ts`) s'affront
 
 | Projet | Serveurs | Scénarios |
 |---|---|---|
-| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs) et refus des spectateurs, pages légales, acceptation des CGU, suppression de compte, réglages du compte (pseudo, mot de passe, mots interdits), langues, page d'accueil (bouton d'inscription, carrousel), duel non classé, fin de saison (classement sauvegardé puis restauré), amis (trois navigateurs : demande, présence, messages, défi, regarder) |
+| `duel` | dev (3000 / 4000), durées réelles | duel complet (vidéo, micro, PV, rechargement, manches, victoire), contestation, abandon, profils et classement après un match, profil inconnu, arbitrage d'un litige, suspension, accès admin refusé, appel à un judge (trois navigateurs), spectateur (trois navigateurs, chat des spectateurs) et refus des spectateurs, caméras de même taille et PV en plein écran, profil privé, pages légales, acceptation des CGU, suppression de compte, réglages du compte (pseudo, mot de passe, mots interdits), langues, page d'accueil (bouton d'inscription, carrousel), duel non classé, fin de saison (classement sauvegardé puis restauré), amis (trois navigateurs : demande, présence, messages, défi, regarder) |
 | `chronos` | instance dédiée (3100 / 4100), durées raccourcies via `MATCH_TIMINGS`, clés Redis `e2e:` | ready check manqué, temps écoulé → défaite des deux, adversaire déconnecté, match terminé sans saisie |
 
 Les serveurs sont démarrés automatiquement s'ils ne tournent pas déjà. Un seul projet : `npm run test:e2e -- --project=chronos`.

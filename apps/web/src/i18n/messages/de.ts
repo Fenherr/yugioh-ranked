@@ -263,7 +263,7 @@ export const de: Messages = {
     readyCheck: {
       title: "Bist du bereit?",
       waitingOpponent: "Warten auf deinen Gegner",
-      text: "Platziere deine Kamera über deinem Spielfeld und prüfe, ob dein Gegner es gut sieht. Die 50-Minuten-Uhr startet, sobald beide Spieler bereit sind. Antworten nicht beide innerhalb von 2 Minuten, wird das Match ohne Punktverlust abgebrochen.",
+      text: "Platziere deine Kamera über deinem Spielfeld und prüfe, ob dein Gegner es gut sieht. Die 50-Minuten-Uhr startet, sobald beide Spieler bereit sind. Antworten nicht beide innerhalb von 5 Minuten, wird das Match ohne Punktverlust abgebrochen.",
       imReady: "Ich bin bereit",
       youAreReady: "Du bist bereit",
       cameraNeeded: "Aktiviere deine Kamera, um dich bereit zu melden.",
@@ -331,6 +331,9 @@ export const de: Messages = {
     me: "Ich",
   },
   lp: {
+    showBar: "LP anzeigen",
+    hideBar: "LP-Leiste ausblenden",
+    fullscreenBar: "Lebenspunkte (Vollbild)",
     game: "Spiel {game}",
     bo3Done: "Best of 3 beendet",
     noChange: "Keine Änderung in diesem Spiel.",
@@ -348,6 +351,7 @@ export const de: Messages = {
     games: "Spiele:",
   },
   video: {
+    fullscreenOf: "Vollbild: Spielfeld von {name}",
     notConnected: "{name} ist nicht verbunden",
     unstable: "Instabile Verbindung, neuer Versuch…",
     connecting: "Verbindung zur Kamera des Gegners…",
@@ -402,9 +406,16 @@ export const de: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Zuschauer-Chat",
+      title: "Zuschauer-Chat",
+      hint: "Für Spieler unsichtbar",
+      empty: "Noch keine Nachrichten. Kommentiere das Duell mit den anderen Zuschauern!",
+      placeholder: "Den anderen Zuschauern schreiben…",
+    },
     title: "Live-Matches",
     metaMatch: "Live-Match",
-    intro: "Sieh dir laufende Duelle an, mit den Spielfeldern und Stimmen der Spieler. Als Zuschauer hast du weder Mikrofon noch Chat: Die Spieler hören dich nicht. Hier erscheinen nur Matches, bei denen beide Spieler Zuschauer zulassen.",
+    intro: "Sieh dir laufende Duelle an, mit den Spielfeldern und Stimmen der Spieler. Als Zuschauer hast du kein Mikrofon: Die Spieler hören dich nicht. In einem Chat nur für Zuschauer könnt ihr euch austauschen, ohne dass die Spieler ihn sehen. Hier erscheinen nur Matches, bei denen beide Spieler Zuschauer zulassen.",
     none: "Gerade kein Live-Match.",
     sortBy: "Sortieren nach",
     sortRating: "Durchschnittswertung",
@@ -466,6 +477,11 @@ export const de: Messages = {
     placement: "In der Platzierung ({played}/{total} Matches)",
   },
   profile: {
+    private: {
+      title: "Privates Profil",
+      text: "Dieses Profil ist privat: Nur Freunde sehen Statistiken und Matchverlauf.",
+      own: "Dein Profil ist privat: Nur deine Freunde sehen deine Statistiken und deinen Verlauf.",
+    },
     metaTitle: "Profil von {name}",
     notFound: {
       title: "Spieler nicht gefunden",
@@ -545,6 +561,28 @@ export const de: Messages = {
       length: "Das Passwort muss 8 bis 128 Zeichen lang sein.",
       exists: "Dieses Konto hat bereits ein Passwort.",
       set: "Passwort gespeichert: Du kannst dich jetzt auch mit deiner E-Mail anmelden.",
+    },
+    privacy: {
+      title: "Profil-Privatsphäre",
+      text: "Ein privates Profil zeigt anderen Spielern nur deinen Benutzernamen, dein Foto, deine Wertung und deinen Rang (die in der Rangliste stehen). Statistiken, Wertungskurve und Matchverlauf bleiben für deine Freunde sichtbar.",
+      toggle: "Mein Profil auf privat stellen",
+      on: "Privates Profil: Nur deine Freunde sehen deine Statistiken.",
+      off: "Öffentliches Profil.",
+    },
+    camera: {
+      title: "Kameras im Match",
+      text: "Standardmäßig wird die Kamera deines Gegners groß und deine kleiner daneben angezeigt. Du kannst beide gleich groß anzeigen.",
+      toggle: "Meine Kamera so groß wie die des Gegners anzeigen",
+      on: "Beide Kameras werden gleich groß angezeigt.",
+      off: "Kamera des Gegners groß.",
+    },
+    sounds: {
+      title: "Töne",
+      text: "Ein Ton meldet eine private Nachricht, eine Duellanfrage und ein gefundenes Match. Diese Einstellung gilt nur für dieses Gerät.",
+      toggle: "Benachrichtigungstöne aktivieren",
+      message: "Private Nachricht",
+      challenge: "Duellanfrage",
+      match: "Match gefunden",
     },
     spectators: {
       title: "Zuschauer",

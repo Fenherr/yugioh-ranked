@@ -42,6 +42,8 @@ model User {
   queueBanUntil   DateTime? // cooldown après des ready checks ratés
   allowSpectators Boolean   @default(true) // accepte que ses matchs soient regardés en direct
   usernameChangedAt DateTime? // dernier changement de pseudo (limité à un par période)
+  profilePrivate  Boolean   @default(false) // statistiques et historique visibles du joueur, de ses amis et des admins seulement
+  equalCameraSize Boolean   @default(false) // en match, sa caméra affichée à la même taille que celle de l'adversaire
 
   sessions        Session[]
   accounts        Account[]

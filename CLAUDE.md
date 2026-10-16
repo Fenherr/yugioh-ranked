@@ -64,9 +64,10 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - L'en-tête (`site-header.tsx`) a un flou d'arrière-plan (`backdrop-blur`), qui piège les éléments `fixed` de ses descendants : panneaux et overlays ouverts depuis l'en-tête passent par `createPortal(…, document.body)` (voir `components/friends/friends-panel.tsx`).
 - L'effacement total du classement n'a **pas** de test E2E (il supprimerait les matchs de la base de dev) : il est testé dans une transaction annulée (`npm run test:unit -w web`, lancé avec `--conditions=react-server` pour `server-only`).
 - Le test E2E de fin de saison remet à zéro **toutes** les cotes de la base de dev : il sauvegarde puis restaure le classement (`snapshotLadder` / `restoreLadder`) et n'est jamais lancé en mode `prod`.
+- `@node-rs/argon2` est un module natif (paquet par plateforme, `serverExternalPackages`) : après une mise à jour, vérifier qu'il se charge dans l'image Docker (`docker build --target web`, puis `node -e "require('@node-rs/argon2')"` dans `/app/apps/web`). Son enum `Algorithm` est un `const enum` inutilisable avec `isolatedModules` : valeur `2` (Argon2id).
 - Constantes légales (contact, âge minimum 15 ans, hébergeur) : `apps/web/src/lib/legal.ts`. La suppression de compte anonymise l'utilisateur (« Joueur supprimé ») sans supprimer ses matchs.
 
-## État du projet (au 15 octobre 2026)
+## État du projet (au 17 octobre 2026)
 
 ### Terminé (sur `main`, poussé sur GitHub)
 - Les 7 étapes de [PLAN.md](PLAN.md) : comptes et auth, matchmaking par cote, salle de match (webcam, micro, PV, chrono 50 min), ready check, déclaration / confirmation / contestation du résultat, Glicko-2 et classement, profils, administration (litiges, suspensions), pile Docker de production.
@@ -86,8 +87,17 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Connexion** : retour sur l'accueil (formulaire, Discord / Google ; nouveaux comptes OAuth → choix du pseudo).
 - **Photo de profil** (Réglages), retirable par l'admin ; **effacement total du classement** (bouton admin, en plus de la fin de saison).
 
+### Terminé sur la branche `sons-spectateurs-reglages` (pas encore fusionné)
+- **Sons** (`lib/sounds.ts`, Web Audio) : message privé, demande de duel, match trouvé (sur toutes les pages) ; désactivables dans les Réglages (stockage local).
+- **Temps de préparation (ready check) : 5 min** au lieu de 2.
+- **Spectateurs** : caméras côte à côte sur toute la largeur, bouton plein écran par caméra ; **chat des spectateurs** (`apps/realtime/src/spectators/chat.ts`).
+- **Plein écran** (vidéo de l'adversaire) : barre des PV pour gérer ses PV sans quitter le plein écran (`FullscreenLp`).
+- **Réglages** : caméras de même taille (`User.equalCameraSize`), profil privé (`User.profilePrivate`), sons.
+- **Mots de passe en Argon2id** (`lib/password.ts`), anciens hachages scrypt convertis à la connexion. Vérifié dans l'image Docker de production.
+- Tests : 49 unitaires (shared), 12 unitaires web, 36 d'intégration, 32 E2E, build OK.
+
 ### Reste à faire
-- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (5 migrations, appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
@@ -96,7 +106,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 Règles de jeu, choisies par l'utilisateur :
 - **Bo3** ; chrono de 50 min lancé quand les deux joueurs sont prêts.
 - **Temps écoulé sans vainqueur en deux manches → défaite des deux, même à 1-0.** Pas de départage : seul un Bo3 joué jusqu'au bout rapporte des points.
-- Ready check de 2 min : sinon match annulé, sans points (avec temps de pénalité après plusieurs « Prêt » manqués).
+- Ready check (temps de préparation) de 5 min (2 min à l'origine, allongé à la demande de l'utilisateur) : sinon match annulé, sans points (avec temps de pénalité après plusieurs « Prêt » manqués).
 - Saisie du résultat en 5 min : sinon annulation si le match a été terminé avant la fin du chrono, défaite des deux si le temps était écoulé.
 - Le gagnant déclare le résultat (score et vainqueur du dé), **l'adversaire confirme ou conteste** ; une contestation va à l'admin, qui tranche d'après le journal horodaté du match. Aucun joueur ne peut ainsi s'attribuer seul une victoire.
 - Chaque joueur ne modifie **que ses propres PV et manches** (un judge peut corriger).
@@ -107,7 +117,11 @@ Règles de jeu, choisies par l'utilisateur :
 Choix techniques :
 - **Serveur temps réel séparé de Next.js** : WebSockets persistants et minuteurs qui doivent se déclencher même si les joueurs ont fermé l'onglet (BullMQ persiste dans Redis et survit à un redémarrage).
 - **Vidéo en pair-à-pair, sans serveur média** : pas de coût d'infrastructure vidéo. D'où la limite de 5 spectateurs et leur débit réduit, puisque c'est la connexion montante du joueur qui envoie un flux à chacun.
-- **Spectateurs** réservés aux membres connectés, autorisés par défaut mais refusables par chaque joueur. Pas de chat pour eux : le chat reste entre joueurs et judge.
+- **Spectateurs** réservés aux membres connectés, autorisés par défaut mais refusables par chaque joueur. Le chat des joueurs reste entre joueurs et judge.
+- **Chat des spectateurs** (demandé par l'utilisateur) : jamais transmis aux joueurs (aucun conseil pendant le duel) ; lisible des judges / admins présents (modération) ; éphémère dans Redis (100 messages, 24 h), pas en base.
+- **Profil privé** : en-tête (pseudo, photo, palier, cote, rang) toujours public, puisqu'il figure au classement ; statistiques, courbe, saisons et historique réservés au joueur, à ses amis et aux admins. Le joueur reste listé au classement.
+- **Sons** : préférence de l'appareil (stockage local), pas du compte : on peut vouloir du son sur l'ordinateur et pas sur le téléphone. Sons synthétisés (Web Audio), aucun fichier audio.
+- **Argon2id** (64 Mio, 3 passes, `@node-rs/argon2`, natif hors du fil principal) plutôt que le scrypt par défaut de Better Auth (32 Mio) : recommandation n° 1 OWASP / RFC 9106. Les hachages scrypt existants sont vérifiés puis remplacés à la connexion (aucune réinitialisation imposée).
 - **Pas de bandeau cookies** : seuls des cookies strictement nécessaires (session, OAuth) et le stockage local des périphériques sont utilisés, ce qui en dispense selon la CNIL. Tout ajout de mesure d'audience imposera un consentement.
 - **Éditeur anonyme** dans les mentions légales (particulier, LCEN art. 6-III-2), coordonnées confiées à l'hébergeur. **Âge minimum 15 ans** (âge du consentement numérique en France).
 - **Suppression de compte = anonymisation** (« Joueur supprimé ») : les matchs passés restent, pour garder l'historique et les cotes des adversaires cohérents.

@@ -263,7 +263,7 @@ export const es: Messages = {
     readyCheck: {
       title: "¿Estás listo?",
       waitingOpponent: "Esperando a tu rival",
-      text: "Coloca tu cámara sobre tu campo y comprueba que tu rival lo ve bien. El reloj de 50 minutos arranca en cuanto ambos jugadores están listos. Si ambos no responden en 2 minutos, el duelo se cancela sin pérdida de puntos.",
+      text: "Coloca tu cámara sobre tu campo y comprueba que tu rival lo ve bien. El reloj de 50 minutos arranca en cuanto ambos jugadores están listos. Si ambos no responden en 5 minutos, el duelo se cancela sin pérdida de puntos.",
       imReady: "Estoy listo",
       youAreReady: "Estás listo",
       cameraNeeded: "Activa tu cámara para poder declararte listo.",
@@ -331,6 +331,9 @@ export const es: Messages = {
     me: "Yo",
   },
   lp: {
+    showBar: "Mostrar los LP",
+    hideBar: "Ocultar la barra de LP",
+    fullscreenBar: "Puntos de vida (pantalla completa)",
     game: "Partida {game}",
     bo3Done: "Mejor de 3 terminado",
     noChange: "Ningún cambio en esta partida.",
@@ -348,6 +351,7 @@ export const es: Messages = {
     games: "Partidas:",
   },
   video: {
+    fullscreenOf: "Pantalla completa: campo de {name}",
     notConnected: "{name} no está conectado",
     unstable: "Conexión inestable, reconectando…",
     connecting: "Conectando con la cámara del rival…",
@@ -402,9 +406,16 @@ export const es: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Chat de espectadores",
+      title: "Chat de espectadores",
+      hint: "Invisible para los jugadores",
+      empty: "Aún no hay mensajes. ¡Comenta el duelo con los demás espectadores!",
+      placeholder: "Escribe a los demás espectadores…",
+    },
     title: "Duelos en directo",
     metaMatch: "Duelo en directo",
-    intro: "Mira los duelos en curso, con los campos y las voces de los jugadores. Como espectador no tienes micro ni chat: los jugadores no te oyen. Aquí solo aparecen los duelos cuyos dos jugadores aceptan espectadores.",
+    intro: "Mira los duelos en curso, con los campos y las voces de los jugadores. Como espectador no tienes micro: los jugadores no te oyen. Un chat solo para espectadores os permite hablar sin que los jugadores lo vean. Aquí solo aparecen los duelos cuyos dos jugadores aceptan espectadores.",
     none: "No hay duelos en directo ahora mismo.",
     sortBy: "Ordenar por",
     sortRating: "Puntuación media",
@@ -466,6 +477,11 @@ export const es: Messages = {
     placement: "En posicionamiento ({played}/{total} duelos)",
   },
   profile: {
+    private: {
+      title: "Perfil privado",
+      text: "Este perfil es privado: solo sus amigos ven las estadísticas y el historial de duelos.",
+      own: "Tu perfil es privado: solo tus amigos ven tus estadísticas y tu historial.",
+    },
     metaTitle: "Perfil de {name}",
     notFound: {
       title: "Jugador no encontrado",
@@ -545,6 +561,28 @@ export const es: Messages = {
       length: "La contraseña debe tener entre 8 y 128 caracteres.",
       exists: "Esta cuenta ya tiene contraseña.",
       set: "Contraseña guardada: ya puedes iniciar sesión también con tu correo.",
+    },
+    privacy: {
+      title: "Privacidad del perfil",
+      text: "Un perfil privado solo muestra a los demás jugadores tu nombre de usuario, tu foto, tu puntuación y tu posición (que aparecen en la clasificación). Las estadísticas, la curva de puntuación y el historial de duelos siguen visibles para tus amigos.",
+      toggle: "Hacer privado mi perfil",
+      on: "Perfil privado: solo tus amigos ven tus estadísticas.",
+      off: "Perfil público.",
+    },
+    camera: {
+      title: "Cámaras en el duelo",
+      text: "Por defecto, la cámara de tu rival se muestra en grande y la tuya más pequeña al lado. Puedes mostrar las dos del mismo tamaño.",
+      toggle: "Mostrar mi cámara del mismo tamaño que la del rival",
+      on: "Las dos cámaras tendrán el mismo tamaño.",
+      off: "Cámara del rival en grande.",
+    },
+    sounds: {
+      title: "Sonidos",
+      text: "Un sonido te avisa de un mensaje privado, una solicitud de duelo y un duelo encontrado. Este ajuste solo se aplica a este dispositivo.",
+      toggle: "Activar los sonidos de notificación",
+      message: "Mensaje privado",
+      challenge: "Solicitud de duelo",
+      match: "Duelo encontrado",
     },
     spectators: {
       title: "Espectadores",

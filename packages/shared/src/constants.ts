@@ -1,7 +1,7 @@
 // Durées officielles d'un match (en millisecondes).
 export const TIMINGS = {
-  /** Délai pour que les deux joueurs cliquent « Prêt ». */
-  readyCheck: 2 * 60_000,
+  /** Temps de préparation : délai pour que les deux joueurs cliquent « Prêt ». */
+  readyCheck: 5 * 60_000,
   /** Durée du match (Bo3). */
   match: 50 * 60_000,
   /** Délai de saisie du résultat une fois le match terminé ou le temps écoulé. */
@@ -17,6 +17,10 @@ export const STARTING_LP = 8000;
 /** Mode spectateur (pair-à-pair) : nombre maximal de spectateurs par match et débit vidéo envoyé à chacun. */
 export const MAX_SPECTATORS = 5;
 export const SPECTATOR_MAX_BITRATE = 500_000;
+
+/** Chat des spectateurs : messages conservés (éphémères) par match et durée de conservation. */
+export const SPECTATOR_CHAT_HISTORY = 100;
+export const SPECTATOR_CHAT_TTL_MS = 24 * 60 * 60_000;
 
 /** Temps additionnel qu'un judge peut accorder (en minutes), et plafond cumulé par match. */
 export const JUDGE_EXTENSIONS_MIN = [1, 3, 5] as const;

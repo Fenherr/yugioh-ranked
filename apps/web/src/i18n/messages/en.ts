@@ -263,7 +263,7 @@ export const en: Messages = {
     readyCheck: {
       title: "Are you ready?",
       waitingOpponent: "Waiting for your opponent",
-      text: "Place your camera above your field and check that your opponent can see it clearly. The 50-minute timer starts as soon as both players are ready. If both don't answer within 2 minutes, the match is cancelled with no points lost.",
+      text: "Place your camera above your field and check that your opponent can see it clearly. The 50-minute timer starts as soon as both players are ready. If both don't answer within 5 minutes, the match is cancelled with no points lost.",
       imReady: "I'm ready",
       youAreReady: "You are ready",
       cameraNeeded: "Turn on your camera to declare yourself ready.",
@@ -331,6 +331,9 @@ export const en: Messages = {
     me: "Me",
   },
   lp: {
+    showBar: "Show LP",
+    hideBar: "Hide the LP bar",
+    fullscreenBar: "Life points (fullscreen)",
     game: "Game {game}",
     bo3Done: "Best of 3 over",
     noChange: "No change in this game.",
@@ -348,6 +351,7 @@ export const en: Messages = {
     games: "Games:",
   },
   video: {
+    fullscreenOf: "Fullscreen: {name}'s field",
     notConnected: "{name} is not connected",
     unstable: "Unstable connection, reconnecting…",
     connecting: "Connecting to your opponent's camera…",
@@ -402,9 +406,16 @@ export const en: Messages = {
     }),
   },
   watch: {
+    chat: {
+      region: "Spectator chat",
+      title: "Spectator chat",
+      hint: "Hidden from players",
+      empty: "No messages yet. Discuss the duel with the other spectators!",
+      placeholder: "Message the other spectators…",
+    },
     title: "Live matches",
     metaMatch: "Live match",
-    intro: "Watch ongoing duels, including the players' fields and voices. As a spectator you have no mic and no chat: the players can't hear you. Only matches where both players allow spectators appear here.",
+    intro: "Watch ongoing duels, including the players' fields and voices. As a spectator you have no mic: the players can't hear you. A spectators-only chat lets you talk without the players seeing it. Only matches where both players allow spectators appear here.",
     none: "No live match right now.",
     sortBy: "Sort by",
     sortRating: "Average rating",
@@ -466,6 +477,11 @@ export const en: Messages = {
     placement: "In placement ({played}/{total} matches)",
   },
   profile: {
+    private: {
+      title: "Private profile",
+      text: "This profile is private: only friends can see its stats and match history.",
+      own: "Your profile is private: only your friends see your stats and history.",
+    },
     metaTitle: "{name}'s profile",
     notFound: {
       title: "Player not found",
@@ -545,6 +561,28 @@ export const en: Messages = {
       length: "The password must be 8 to 128 characters long.",
       exists: "This account already has a password.",
       set: "Password saved: you can now also log in with your email.",
+    },
+    privacy: {
+      title: "Profile privacy",
+      text: "A private profile only shows other players your username, photo, rating and rank (which appear on the leaderboard). Stats, rating chart and match history stay visible to your friends.",
+      toggle: "Make my profile private",
+      on: "Private profile: only your friends see your stats.",
+      off: "Public profile.",
+    },
+    camera: {
+      title: "Cameras in a match",
+      text: "By default, your opponent's camera is shown large and yours smaller beside it. You can show both at the same size.",
+      toggle: "Show my camera at the same size as my opponent's",
+      on: "Both cameras will be the same size.",
+      off: "Opponent's camera shown large.",
+    },
+    sounds: {
+      title: "Sounds",
+      text: "A sound alerts you to a private message, a duel request and a match found. This setting applies to this device only.",
+      toggle: "Enable notification sounds",
+      message: "Private message",
+      challenge: "Duel request",
+      match: "Match found",
     },
     spectators: {
       title: "Spectators",

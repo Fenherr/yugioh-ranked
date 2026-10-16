@@ -264,7 +264,7 @@ export const fr = {
     readyCheck: {
       title: "Êtes-vous prêt ?",
       waitingOpponent: "En attente de votre adversaire",
-      text: "Placez votre caméra au-dessus de votre terrain et vérifiez que votre adversaire le voit bien. Le chrono de 50 minutes démarre dès que les deux joueurs sont prêts. Sans réponse des deux sous 2 minutes, le match est annulé sans perte de points.",
+      text: "Placez votre caméra au-dessus de votre terrain et vérifiez que votre adversaire le voit bien. Le chrono de 50 minutes démarre dès que les deux joueurs sont prêts. Sans réponse des deux sous 5 minutes, le match est annulé sans perte de points.",
       imReady: "Je suis prêt",
       youAreReady: "Vous êtes prêt",
       cameraNeeded: "Activez votre caméra pour pouvoir vous déclarer prêt.",
@@ -332,6 +332,9 @@ export const fr = {
     me: "Moi",
   },
   lp: {
+    showBar: "Afficher les PV",
+    hideBar: "Masquer la barre des PV",
+    fullscreenBar: "Points de vie (plein écran)",
     game: "Manche {game}",
     bo3Done: "Bo3 terminé",
     noChange: "Aucune modification dans cette manche.",
@@ -349,6 +352,7 @@ export const fr = {
     games: "Manches :",
   },
   video: {
+    fullscreenOf: "Plein écran : terrain de {name}",
     notConnected: "{name} n'est pas connecté",
     unstable: "Connexion instable, reconnexion…",
     connecting: "Connexion à la caméra de l'adversaire…",
@@ -403,9 +407,16 @@ export const fr = {
     }),
   },
   watch: {
+    chat: {
+      region: "Chat des spectateurs",
+      title: "Chat des spectateurs",
+      hint: "Invisible des joueurs",
+      empty: "Aucun message. Commentez le duel avec les autres spectateurs !",
+      placeholder: "Écrire aux autres spectateurs…",
+    },
     title: "Matchs en direct",
     metaMatch: "Match en direct",
-    intro: "Regardez les duels en cours, terrains et voix des joueurs compris. En spectateur, vous n'avez ni micro ni chat : les joueurs ne vous entendent pas. Seuls les matchs dont les deux joueurs acceptent les spectateurs apparaissent ici.",
+    intro: "Regardez les duels en cours, terrains et voix des joueurs compris. En spectateur, vous n'avez pas de micro : les joueurs ne vous entendent pas. Un chat réservé aux spectateurs vous permet d'échanger, sans que les joueurs le voient. Seuls les matchs dont les deux joueurs acceptent les spectateurs apparaissent ici.",
     none: "Aucun match en direct pour l'instant.",
     sortBy: "Trier par",
     sortRating: "Cote moyenne",
@@ -467,6 +478,11 @@ export const fr = {
     placement: "En placement ({played}/{total} matchs)",
   },
   profile: {
+    private: {
+      title: "Profil privé",
+      text: "Ce profil est privé : seuls ses amis voient les statistiques et l'historique des matchs.",
+      own: "Votre profil est privé : seuls vos amis voient vos statistiques et votre historique.",
+    },
     metaTitle: "Profil de {name}",
     notFound: {
       title: "Joueur introuvable",
@@ -546,6 +562,28 @@ export const fr = {
       length: "Le mot de passe doit faire de 8 à 128 caractères.",
       exists: "Ce compte a déjà un mot de passe.",
       set: "Mot de passe enregistré : vous pouvez aussi vous connecter avec votre email.",
+    },
+    privacy: {
+      title: "Confidentialité du profil",
+      text: "Un profil privé n'affiche aux autres joueurs que votre pseudo, votre photo, votre cote et votre rang (qui figurent au classement). Statistiques, courbe de cote et historique des matchs restent visibles de vos amis.",
+      toggle: "Rendre mon profil privé",
+      on: "Profil privé : seuls vos amis voient vos statistiques.",
+      off: "Profil public.",
+    },
+    camera: {
+      title: "Caméras en match",
+      text: "Par défaut, la caméra de votre adversaire est affichée en grand et la vôtre en plus petit à côté. Vous pouvez afficher les deux à la même taille.",
+      toggle: "Afficher ma caméra à la même taille que celle de l'adversaire",
+      on: "Les deux caméras seront de la même taille.",
+      off: "Caméra de l'adversaire en grand.",
+    },
+    sounds: {
+      title: "Sons",
+      text: "Un son vous prévient d'un message privé, d'une demande de duel et d'un match trouvé. Réglage propre à cet appareil.",
+      toggle: "Activer les sons de notification",
+      message: "Message privé",
+      challenge: "Demande de duel",
+      match: "Match trouvé",
     },
     spectators: {
       title: "Spectateurs",

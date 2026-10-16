@@ -27,7 +27,7 @@ import { useSpectatorUplink } from "@/lib/spectate";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 import { DeclareDialog } from "./declare-dialog";
-import { MyLp, OpponentLp, ScoreBar } from "./lp-panel";
+import { FullscreenLp, MyLp, OpponentLp, ScoreBar } from "./lp-panel";
 import { LocalPreview, RemoteVideo } from "./video-stage";
 
 type MatchEvent = Exclude<
@@ -40,7 +40,8 @@ const MEDIA_STATUSES: PublicMatch["status"][] = ["READY_CHECK", "IN_PROGRESS", "
 
 type T = ReturnType<typeof useT>;
 
-export function MatchRoom({ matchId, userId }: { matchId: string; userId: string }) {
+/** `equalCameras` : réglage du joueur, sa caméra affichée à la même taille que celle de l'adversaire. */
+export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: string; userId: string; equalCameras?: boolean }) {
   const t = useT();
   const { socket, connected } = useSocket();
   const [match, setMatch] = useState<PublicMatch | null>(null);
@@ -161,6 +162,50 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
           : null;
   const remaining = deadline ? new Date(deadline).getTime() - now : null;
 
+  const remoteVideo = (
+    <RemoteVideo
+      stream={peer.remoteStream}
+      status={peer.status}
+      present={peer.opponentPresent}
+      remoteMedia={peer.remoteMedia}
+      opponentName={opponent.username}
+      fullscreenOverlay={
+        match.status !== "READY_CHECK" && (
+          <FullscreenLp
+            live={match.live}
+            mySlot={mySlot}
+            send={sendLive}
+            disabled={match.status !== "IN_PROGRESS"}
+            myName={me.username}
+            opponentName={opponent.username}
+            clock={remaining !== null ? formatCountdown(remaining) : null}
+          />
+        )
+      }
+    />
+  );
+  const playerCards = (
+    // Sur mobile, pendant le duel, le bandeau de score suffit à identifier les joueurs.
+    <div className={cn("flex flex-col gap-4", match.status !== "READY_CHECK" && "max-lg:hidden")}>
+      <PlayerCard player={me} label={t("match.you")} showReady={match.status === "READY_CHECK"} />
+      <PlayerCard player={opponent} label={t("match.opponent")} showReady={match.status === "READY_CHECK"} />
+    </div>
+  );
+  const chat = (
+    <MatchChat
+      socket={socket}
+      connected={connected}
+      matchId={matchId}
+      userId={userId}
+      judgeCall={match.judgeCall}
+      canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
+      watchingJudges={uplink.watchingJudges}
+      collapsible
+      open={chatOpen}
+      onOpenChange={setChatOpen}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <JudgeVoices streams={uplink.judgeVoices} />
@@ -195,36 +240,25 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
         )}
       </div>
 
-      {mediaActive ? (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <RemoteVideo
-              stream={peer.remoteStream}
-              status={peer.status}
-              present={peer.opponentPresent}
-              remoteMedia={peer.remoteMedia}
-              opponentName={opponent.username}
-            />
+      {mediaActive && equalCameras ? (
+        // Réglage « caméras de même taille » : les deux vidéos côte à côte, le reste en dessous.
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            {remoteVideo}
+            <LocalPreview media={media} />
           </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {playerCards}
+            {chat}
+          </div>
+        </>
+      ) : mediaActive ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">{remoteVideo}</div>
           <div className="flex flex-col gap-4">
             <LocalPreview media={media} />
-            {/* Sur mobile, pendant le duel, le bandeau de score suffit à identifier les joueurs. */}
-            <div className={cn("flex flex-col gap-4", match.status !== "READY_CHECK" && "max-lg:hidden")}>
-              <PlayerCard player={me} label={t("match.you")} showReady={match.status === "READY_CHECK"} />
-              <PlayerCard player={opponent} label={t("match.opponent")} showReady={match.status === "READY_CHECK"} />
-            </div>
-            <MatchChat
-              socket={socket}
-              connected={connected}
-              matchId={matchId}
-              userId={userId}
-              judgeCall={match.judgeCall}
-              canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
-              watchingJudges={uplink.watchingJudges}
-              collapsible
-              open={chatOpen}
-              onOpenChange={setChatOpen}
-            />
+            {playerCards}
+            {chat}
           </div>
         </div>
       ) : (
@@ -233,18 +267,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             <PlayerCard player={me} label={t("match.you")} showReady={false} />
             <PlayerCard player={opponent} label={t("match.opponent")} showReady={false} />
           </div>
-          <MatchChat
-            socket={socket}
-            connected={connected}
-            matchId={matchId}
-            userId={userId}
-            judgeCall={match.judgeCall}
-            canCall={!["COMPLETED", "CANCELLED"].includes(match.status)}
-            watchingJudges={uplink.watchingJudges}
-            collapsible
-            open={chatOpen}
-            onOpenChange={setChatOpen}
-          />
+          {chat}
         </>
       )}
 

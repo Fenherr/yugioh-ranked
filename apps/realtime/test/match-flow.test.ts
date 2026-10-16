@@ -643,6 +643,34 @@ describe("spectateurs", () => {
     expect(await viewer.emitWithAck("chat:send", { matchId, body: "conseil" })).toMatchObject({ ok: false, error: "NOT_FOUND" });
   });
 
+  it("chat des spectateurs : partagé entre spectateurs, avec historique, invisible des joueurs", async () => {
+    const { matchId, p1, p2 } = await matchTwoPlayers();
+    await readyBoth(matchId, p1, p2);
+    const [aliceId, bobId] = [await createPlayer(), await createPlayer()];
+    const [alice, bob] = [await connect(aliceId), await connect(bobId)];
+    await alice.emitWithAck("match:join", { matchId });
+    await bob.emitWithAck("match:join", { matchId });
+
+    let leaked = false;
+    for (const player of [p1, p2]) player.on("watch:chat-message", () => (leaked = true));
+    const delivered = new Promise((resolve) => bob.once("watch:chat-message", resolve));
+    expect(await alice.emitWithAck("watch:chat-send", { matchId, body: "  Belle ouverture !  " })).toMatchObject({ ok: true });
+    expect(await delivered).toMatchObject({ matchId, body: "Belle ouverture !", author: { id: aliceId } });
+
+    // Un spectateur qui arrive (ou recharge la page) retrouve les messages précédents.
+    const late = await connect(await createPlayer());
+    await late.emitWithAck("match:join", { matchId });
+    const history = await late.emitWithAck("watch:chat-history", { matchId });
+    expect(history).toMatchObject({ ok: true, data: [{ body: "Belle ouverture !" }] });
+
+    // Les joueurs n'y ont pas accès, et un message vide est refusé.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toBe(false);
+    expect(await p1.emitWithAck("watch:chat-history", { matchId })).toMatchObject({ ok: false, error: "FORBIDDEN" });
+    expect(await p1.emitWithAck("watch:chat-send", { matchId, body: "coucou" })).toMatchObject({ ok: false, error: "FORBIDDEN" });
+    expect(await bob.emitWithAck("watch:chat-send", { matchId, body: "   " })).toMatchObject({ ok: false, error: "MESSAGE_INVALID" });
+  });
+
   it("refuse si un joueur n'accepte pas les spectateurs, et le match disparaît de la liste", async () => {
     const { matchId, p1Id } = await matchTwoPlayers();
     await prisma.user.update({ where: { id: p1Id }, data: { allowSpectators: false } });
