@@ -87,7 +87,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Connexion** : retour sur l'accueil (formulaire, Discord / Google ; nouveaux comptes OAuth → choix du pseudo).
 - **Photo de profil** (Réglages), retirable par l'admin ; **effacement total du classement** (bouton admin, en plus de la fin de saison).
 
-### Terminé sur la branche `sons-spectateurs-reglages` (pas encore fusionné)
+### Ajouté le 17 octobre 2026 (sur `main`, poussé sur GitHub)
 - **Sons** (`lib/sounds.ts`, Web Audio) : message privé, demande de duel, match trouvé (sur toutes les pages) ; désactivables dans les Réglages (stockage local).
 - **Temps de préparation (ready check) : 5 min** au lieu de 2.
 - **Spectateurs** : caméras côte à côte sur toute la largeur, bouton plein écran par caméra ; **chat des spectateurs** (`apps/realtime/src/spectators/chat.ts`).
