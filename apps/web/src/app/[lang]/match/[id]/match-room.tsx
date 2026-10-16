@@ -253,8 +253,8 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
           </div>
         </>
       ) : mediaActive ? (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">{remoteVideo}</div>
+        <div className="grid gap-4 lg:grid-cols-3 2xl:grid-cols-4">
+          <div className="lg:col-span-2 2xl:col-span-3">{remoteVideo}</div>
           <div className="flex flex-col gap-4">
             <LocalPreview media={media} />
             {playerCards}

@@ -11,7 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function MatchPage({ params }: PageProps<"/[lang]/match/[id]">) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
+    // Pleine largeur (jusqu'à 1800 px) : les caméras aussi grandes que possible.
+    <div className="mx-auto flex w-full max-w-[112rem] flex-col gap-6 px-4 py-8">
       <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-muted" />}>
         <MatchGate params={params} />
       </Suspense>

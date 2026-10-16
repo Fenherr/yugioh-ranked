@@ -91,6 +91,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Sons** (`lib/sounds.ts`, Web Audio) : message privé, demande de duel, match trouvé (sur toutes les pages) ; désactivables dans les Réglages (stockage local).
 - **Temps de préparation (ready check) : 5 min** au lieu de 2.
 - **Spectateurs** : caméras côte à côte sur toute la largeur, bouton plein écran par caméra ; **chat des spectateurs** (`apps/realtime/src/spectators/chat.ts`).
+- **Salle de match pleine largeur** (jusqu'à 1 800 px) : vidéo adverse sur 2/3 de l'écran, 3/4 à partir de 1 536 px.
 - **Plein écran** (vidéo de l'adversaire) : barre des PV pour gérer ses PV sans quitter le plein écran (`FullscreenLp`).
 - **Réglages** : caméras de même taille (`User.equalCameraSize`), profil privé (`User.profilePrivate`), sons.
 - **Mots de passe en Argon2id** (`lib/password.ts`), anciens hachages scrypt convertis à la connexion. Vérifié dans l'image Docker de production.
