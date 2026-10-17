@@ -1,7 +1,7 @@
 "use client";
 
-import { Gavel, LogOut, Menu, Settings, Shield, Swords, User, X } from "lucide-react";
-import type { JudgeCallSummary } from "@ygo/shared";
+import { Gavel, LogOut, Menu, Settings, Shield, ShieldCheck, Swords, User, X } from "lucide-react";
+import { canJudge, canModerate, type JudgeCallSummary } from "@ygo/shared";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -150,8 +150,7 @@ function MobileMenu() {
 function JudgeLink() {
   const t = useT();
   const { data: session } = useSession();
-  const role = session?.user.role;
-  if (role !== "judge" && role !== "admin") return null;
+  if (!canJudge(session?.user.role)) return null;
   return (
     <Link href="/judge" className={buttonVariants({ variant: "ghost", size: "sm" })}>
       <Gavel className="text-primary" /> <span className="max-sm:hidden">{t("nav.judge")}</span>
@@ -173,8 +172,7 @@ function GlossaryLink({ className }: { className: string }) {
 /** Judges et admins : son et notification à chaque nouvel appel (jeux qu'ils arbitrent), sauf pendant leur propre match. */
 function JudgeCallAlert() {
   const { data: session } = useSession();
-  const role = session?.user.role;
-  if (role !== "judge" && role !== "admin") return null;
+  if (!canJudge(session?.user.role)) return null;
   return <JudgeCallWatcher />;
 }
 
@@ -295,6 +293,11 @@ function UserArea() {
         <DropdownMenuItem onClick={() => router.push("/settings")}>
           <Settings /> {t("nav.settings")}
         </DropdownMenuItem>
+        {canModerate(user.role) && (
+          <DropdownMenuItem onClick={() => router.push("/moderation")}>
+            <ShieldCheck /> {t("nav.moderation")}
+          </DropdownMenuItem>
+        )}
         {user.role === "admin" && (
           <DropdownMenuItem onClick={() => router.push("/admin")}>
             <Shield /> {t("nav.admin")}

@@ -20,6 +20,7 @@ export const nl: Messages = {
     validate: "Bevestigen",
   },
   nav: {
+    moderation: "Moderatie",
     menu: "Menu",
     banlist: "Banlist",
     glossary: "Woordenlijst",
@@ -699,6 +700,8 @@ export const nl: Messages = {
       open: "Oproepen bekijken",
     },
     games: {
+      assigned: "Toegewezen door de moderatie.",
+      edit: "Wijzigen",
       title: "Spellen die ik als judge behandel",
       atLeastOne: "Kies minstens één spel.",
       saved: "Spellen opgeslagen.",
@@ -879,6 +882,20 @@ export const nl: Messages = {
       MECHANICS: "Veelvoorkomende mechanieken",
       CONCEPTS: "Spelbegrippen",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Moderatie",
+    intro: "Kies de spellen die elke judge behandelt: hij ontvangt alleen oproepen voor die spellen (lijst en geluidssignaal).",
+    judges: "Judges",
+    none: "Nog geen judges. Judges en moderators worden door de beheerder benoemd.",
+    saved: "Spellen van {name} opgeslagen.",
+    gamesOf: "Spellen van judge {name}",
+    gameOf: "{game} voor {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Moderator",
+      admin: "Beheerder",
     },
   },
 };

@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { canJudge, canModerate } from "@ygo/shared";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "./auth";
@@ -21,9 +22,16 @@ export async function requireAdmin() {
   return user;
 }
 
-/** Judges (arbitres) et administrateurs. */
+/** Judges (arbitres), modérateurs et administrateurs. */
 export async function requireJudge() {
   const user = await requireUser();
-  if (user.role !== "judge" && user.role !== "admin") redirect("/");
+  if (!canJudge(user.role)) redirect("/");
+  return user;
+}
+
+/** Modérateurs et administrateurs. */
+export async function requireModerator() {
+  const user = await requireUser();
+  if (!canModerate(user.role)) redirect("/");
   return user;
 }

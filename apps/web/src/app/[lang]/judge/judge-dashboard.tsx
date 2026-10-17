@@ -1,23 +1,22 @@
 "use client";
 
-import { GAMES, type GameKind, type JudgeCallSummary } from "@ygo/shared";
+import type { GameKind, JudgeCallSummary } from "@ygo/shared";
 import { Bell, Eye, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
 import { formatLabel } from "@/lib/format-label";
-import { actionErrorMessage, type RealtimeSocket, useServerClock, useSocket } from "@/lib/realtime";
-import { setJudgeGamesAction } from "./actions";
+import { actionErrorMessage, useServerClock, useSocket } from "@/lib/realtime";
 
 const waited = (t: ReturnType<typeof useT>, iso: string, now: number) => {
   const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
   return minutes < 1 ? t("judge.justNow") : t("judge.minutesAgo", { count: minutes });
 };
 
-export function JudgeDashboard({ userId, initialGames }: { userId: string; initialGames: GameKind[] }) {
+export function JudgeDashboard({ userId, games, canModerate }: { userId: string; games: GameKind[]; canModerate: boolean }) {
   const t = useT();
   const router = useRouter();
   const { socket, connected } = useSocket();
@@ -66,13 +65,7 @@ export function JudgeDashboard({ userId, initialGames }: { userId: string; initi
     else toast.error(actionErrorMessage(response.error));
   }
 
-  const gamePicker = (
-    <JudgeGames
-      socket={socket}
-      initial={initialGames}
-      onSaved={(next) => setCalls(next)}
-    />
-  );
+  const gamePicker = <JudgeGames games={games} canModerate={canModerate} />;
 
   if (!calls) {
     return (
@@ -133,51 +126,19 @@ export function JudgeDashboard({ userId, initialGames }: { userId: string; initi
   );
 }
 
-/** Jeux arbitrés : seuls les appels de ces jeux arrivent (liste et alertes sonores). */
-function JudgeGames({
-  socket,
-  initial,
-  onSaved,
-}: {
-  socket: RealtimeSocket;
-  initial: GameKind[];
-  onSaved: (calls: JudgeCallSummary[]) => void;
-}) {
+/** Jeux arbitrés (attribués par la modération) : seuls les appels de ces jeux arrivent (liste et alertes sonores). */
+function JudgeGames({ games, canModerate }: { games: GameKind[]; canModerate: boolean }) {
   const t = useT();
-  const [games, setGames] = useState(initial);
-  const [pending, startTransition] = useTransition();
-
-  function toggle(game: GameKind, checked: boolean) {
-    const next = checked ? [...games, game] : games.filter((g) => g !== game);
-    if (next.length === 0) return void toast.error(t("judge.games.atLeastOne"));
-    setGames(next);
-    startTransition(async () => {
-      const result = await setJudgeGamesAction(next);
-      if (!result.ok) {
-        setGames(games);
-        return void toast.error(t("settings.notSaved"));
-      }
-      // Nouvel abonnement : le serveur relit les jeux choisis et renvoie la liste filtrée.
-      socket.emit("judge:subscribe", (response) => response.ok && onSaved(response.data));
-      toast.success(t("judge.games.saved"));
-    });
-  }
-
   return (
-    <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-sm">
-      <legend className="px-1 text-xs text-muted-foreground">{t("judge.games.title")}</legend>
-      {GAMES.map((game) => (
-        <label key={game} className="flex cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={games.includes(game)}
-            disabled={pending}
-            onChange={(event) => toggle(game, event.target.checked)}
-          />
-          {t(`games.${game}`)}
-        </label>
-      ))}
-    </fieldset>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-4 py-3 text-sm" aria-label={t("judge.games.title")}>
+      <span className="text-muted-foreground">{t("judge.games.title")} :</span>
+      <span className="font-medium">{games.map((game) => t(`games.${game}`)).join(", ")}</span>
+      <span className="text-xs text-muted-foreground">· {t("judge.games.assigned")}</span>
+      {canModerate && (
+        <Link href="/moderation" className="ml-auto text-xs text-primary underline">
+          {t("judge.games.edit")}
+        </Link>
+      )}
+    </p>
   );
 }

@@ -83,9 +83,21 @@ export async function setJudgeRoleAction(userId: string, judge: boolean): Promis
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!target) return { ok: false, message: "Joueur introuvable." };
   if (target.role === "admin") return { ok: false, message: "Un administrateur est déjà judge." };
+  if (target.role === "moderator") return { ok: false, message: "Un modérateur arbitre déjà : retirez d'abord son rôle de modérateur." };
   await prisma.user.update({ where: { id: userId }, data: { role: judge ? "judge" : "user" } });
   refresh();
   return { ok: true, message: judge ? "Rôle de judge attribué." : "Rôle de judge retiré." };
+}
+
+/** Donne ou retire le rôle de modérateur (réservé à l'admin). Retiré : le compte redevient simple joueur. */
+export async function setModeratorRoleAction(userId: string, moderator: boolean): Promise<ActionResult> {
+  await requireAdmin();
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!target) return { ok: false, message: "Joueur introuvable." };
+  if (target.role === "admin") return { ok: false, message: "Un administrateur a déjà tous les droits." };
+  await prisma.user.update({ where: { id: userId }, data: { role: moderator ? "moderator" : "user" } });
+  refresh();
+  return { ok: true, message: moderator ? "Rôle de modérateur attribué." : "Rôle de modérateur retiré." };
 }
 
 export async function unbanPlayerAction(userId: string): Promise<ActionResult> {

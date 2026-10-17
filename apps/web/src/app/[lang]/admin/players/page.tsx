@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { isSuspended, searchPlayers } from "@/lib/admin";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton, BanForm } from "../action-button";
-import { banPlayerAction, removePlayerAvatarAction, setJudgeRoleAction, unbanPlayerAction } from "../actions";
+import { banPlayerAction, removePlayerAvatarAction, setJudgeRoleAction, setModeratorRoleAction, unbanPlayerAction } from "../actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export const metadata: Metadata = { title: "Joueurs" };
@@ -95,6 +95,7 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                         )}
                         {player.role === "admin" && <span className="ml-2 text-xs text-primary">admin</span>}
                         {player.role === "judge" && <span className="ml-2 text-xs text-primary">judge</span>}
+                        {player.role === "moderator" && <span className="ml-2 text-xs text-primary">modérateur</span>}
                       </td>
                       <td className="py-2 pr-3 text-muted-foreground max-md:hidden">{player.email}</td>
                       <td className="py-2 pr-3 text-right font-mono text-xs tabular-nums">
@@ -128,10 +129,17 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                             confirm={`Retirer la photo de profil de ${name ?? "ce joueur"} ?`}
                           />
                         )}
-                        {player.role !== "admin" && player.username && (
+                        {player.role !== "admin" && player.role !== "moderator" && player.username && (
                           <ActionButton
                             action={setJudgeRoleAction.bind(null, player.id, player.role !== "judge")}
                             label={player.role === "judge" ? "Retirer judge" : "Nommer judge"}
+                            variant="secondary"
+                          />
+                        )}
+                        {player.role !== "admin" && player.username && (
+                          <ActionButton
+                            action={setModeratorRoleAction.bind(null, player.id, player.role !== "moderator")}
+                            label={player.role === "moderator" ? "Retirer modérateur" : "Nommer modérateur"}
                             variant="secondary"
                           />
                         )}

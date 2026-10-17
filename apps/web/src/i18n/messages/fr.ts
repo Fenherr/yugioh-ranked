@@ -21,6 +21,7 @@ export const fr = {
     validate: "Valider",
   },
   nav: {
+    moderation: "Modération",
     menu: "Menu",
     banlist: "Banlist",
     glossary: "Glossaire",
@@ -700,6 +701,8 @@ export const fr = {
       open: "Voir les appels",
     },
     games: {
+      assigned: "Attribués par la modération.",
+      edit: "Modifier",
       title: "Jeux que j'arbitre",
       atLeastOne: "Choisissez au moins un jeu.",
       saved: "Jeux arbitrés enregistrés.",
@@ -880,6 +883,20 @@ export const fr = {
       MECHANICS: "Mécaniques fréquentes",
       CONCEPTS: "Notions de jeu",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Modération",
+    intro: "Choisissez les jeux arbitrés par chaque judge : seuls les appels de ces jeux leur parviennent (liste et alerte sonore).",
+    judges: "Judges",
+    none: "Aucun judge pour l'instant. Les judges et les modérateurs sont nommés par l'administrateur.",
+    saved: "Jeux de {name} enregistrés.",
+    gamesOf: "Jeux arbitrés par {name}",
+    gameOf: "{game} pour {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Modérateur",
+      admin: "Admin",
     },
   },
 };

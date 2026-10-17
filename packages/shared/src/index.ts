@@ -8,5 +8,6 @@ export * from "./live.ts";
 export * from "./forbidden-words.ts";
 export * from "./games.ts";
 export * from "./formats.ts";
+export * from "./roles.ts";
 export * from "./commander-live.ts";
 export * from "./commander-machine.ts";

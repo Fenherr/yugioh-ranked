@@ -20,6 +20,7 @@ export const it: Messages = {
     validate: "Conferma",
   },
   nav: {
+    moderation: "Moderazione",
     menu: "Menu",
     banlist: "Banlist",
     glossary: "Glossario",
@@ -699,6 +700,8 @@ export const it: Messages = {
       open: "Vedi le chiamate",
     },
     games: {
+      assigned: "Assegnati dalla moderazione.",
+      edit: "Modifica",
       title: "Giochi che arbitro",
       atLeastOne: "Scegli almeno un gioco.",
       saved: "Giochi salvati.",
@@ -879,6 +882,20 @@ export const it: Messages = {
       MECHANICS: "Meccaniche frequenti",
       CONCEPTS: "Concetti di gioco",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Moderazione",
+    intro: "Scegli i giochi arbitrati da ogni judge: riceve solo le chiamate di quei giochi (elenco e avviso sonoro).",
+    judges: "Judge",
+    none: "Ancora nessun judge. Judge e moderatori sono nominati dall'amministratore.",
+    saved: "Giochi di {name} salvati.",
+    gamesOf: "Giochi arbitrati da {name}",
+    gameOf: "{game} per {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Moderatore",
+      admin: "Admin",
     },
   },
 };

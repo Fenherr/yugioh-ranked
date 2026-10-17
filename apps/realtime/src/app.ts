@@ -672,6 +672,21 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       return reply.code(result.ok ? 200 : 409).send(result.ok ? { ok: true } : result);
     });
 
+    // Jeux arbitrés changés par la modération : appliqués tout de suite aux onglets abonnés du judge
+    // (liste des appels et alerte de l'en-tête), sans qu'il ait à recharger.
+    internal.post<{ Params: { id: string } }>("/internal/users/:id/judge-games", async (request) => {
+      const user = await prisma.user.findUnique({ where: { id: request.params.id }, select: { judgeGames: true } });
+      if (!user) return { ok: true };
+      const calls = await judges.openCalls();
+      const visible = user.judgeGames.length === 0 ? calls : calls.filter((c) => user.judgeGames.includes(c.game));
+      for (const s of await io.in(userRoom(request.params.id)).fetchSockets()) {
+        if (!s.rooms.has(JUDGES_ROOM)) continue;
+        s.data.judgeGames = user.judgeGames;
+        s.emit("judge:calls", visible);
+      }
+      return { ok: true };
+    });
+
     // Joueur suspendu : retiré de la file et déconnecté du temps réel.
     internal.post<{ Params: { id: string } }>("/internal/users/:id/disconnect", async (request) => {
       await queue.leave(request.params.id);

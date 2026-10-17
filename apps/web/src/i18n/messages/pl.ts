@@ -21,6 +21,7 @@ export const pl: Messages = {
     validate: "Potwierdź",
   },
   nav: {
+    moderation: "Moderacja",
     menu: "Menu",
     banlist: "Banlista",
     glossary: "Słowniczek",
@@ -718,6 +719,8 @@ export const pl: Messages = {
       open: "Zobacz wezwania",
     },
     games: {
+      assigned: "Przydzielone przez moderację.",
+      edit: "Zmień",
       title: "Gry, które sędziuję",
       atLeastOne: "Wybierz co najmniej jedną grę.",
       saved: "Gry zapisane.",
@@ -903,6 +906,20 @@ export const pl: Messages = {
       MECHANICS: "Częste mechaniki",
       CONCEPTS: "Pojęcia gry",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Moderacja",
+    intro: "Wybierz gry, które sędziuje każdy judge: otrzymuje tylko wezwania z tych gier (lista i sygnał dźwiękowy).",
+    judges: "Judges",
+    none: "Brak judge'ów. Judge'ów i moderatorów mianuje administrator.",
+    saved: "Zapisano gry: {name}.",
+    gamesOf: "Gry sędziowane przez {name}",
+    gameOf: "{game} dla {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Moderator",
+      admin: "Admin",
     },
   },
 };

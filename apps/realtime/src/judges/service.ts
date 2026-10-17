@@ -1,5 +1,5 @@
 import { prisma } from "@ygo/db";
-import { type ActionError, CHAT_MAX_LENGTH, type ChatMessage, isFinal, type JudgeCallSummary, type UserRole } from "@ygo/shared";
+import { type ActionError, CHAT_MAX_LENGTH, canJudge, type ChatMessage, isFinal, type JudgeCallSummary, type UserRole } from "@ygo/shared";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; error: ActionError };
 
@@ -31,7 +31,8 @@ export class JudgeService {
 
   async roleOf(userId: string): Promise<UserRole> {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return user?.role === "admin" ? "admin" : user?.role === "judge" ? "judge" : "user";
+    // Un modérateur arbitre comme un judge (il doit prendre l'appel pour agir sur un match).
+    return user?.role === "admin" ? "admin" : canJudge(user?.role) ? "judge" : "user";
   }
 
   async isJudge(userId: string) {

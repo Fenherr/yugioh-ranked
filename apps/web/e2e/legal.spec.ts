@@ -53,8 +53,12 @@ test("suppression de compte : données effacées, connexion impossible, profil r
     expect(login.ok()).toBeTruthy();
 
     await page.goto("/settings");
-    await page.getByRole("button", { name: "Supprimer mon compte" }).click();
     const confirm = page.getByRole("button", { name: "Supprimer définitivement" });
+    // Clic refait tant que le formulaire ne s'ouvre pas : avant l'hydratation de la page, un clic est perdu.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Supprimer mon compte" }).click({ timeout: 2_000 });
+      await expect(confirm).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(confirm).toBeDisabled();
     await page.getByLabel("Pseudo de confirmation").fill(account.username);
     await confirm.click();
