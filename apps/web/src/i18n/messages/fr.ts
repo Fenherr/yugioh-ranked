@@ -21,6 +21,9 @@ export const fr = {
     validate: "Valider",
   },
   nav: {
+    menu: "Menu",
+    banlist: "Banlist",
+    glossary: "Glossaire",
     play: "Jouer",
     leaderboard: "Classement",
     live: "En direct",
@@ -49,7 +52,7 @@ export const fr = {
   home: {
     mtg: {
       title: "Vos parties de Magic en vrai, <accent>à distance</accent>.",
-      subtitle: "Commander à 2, 3 ou 4 joueurs, avec vos propres decks, par webcam. Une partie, sans chrono.",
+      subtitle: "Standard et Pauper en duel classé, Commander à 2, 3 ou 4 joueurs : avec vos propres decks, par webcam.",
       features: {
         pods: {
           title: "2, 3 ou 4 joueurs",
@@ -63,9 +66,9 @@ export const fr = {
           title: "PV, poison, commandant",
           text: "Chacun tient ses compteurs, tout le monde les voit en direct : 21 blessures d'un commandant ou 10 poisons font perdre.",
         },
-        noClock: {
-          title: "Sans chrono",
-          text: "Une seule partie, le temps qu'il faut. Le dernier en jeu l'emporte.",
+        ranked: {
+          title: "Standard et Pauper classés",
+          text: "Bo3 en 50 minutes, une cote et un classement par format.",
         },
       },
     },
@@ -509,6 +512,7 @@ export const fr = {
     placement: "En placement ({played}/{total} matchs)",
   },
   profile: {
+    formats: "Formats",
     commanderText: "Parties de Commander terminées (jamais classées).",
     private: {
       title: "Profil privé",
@@ -641,6 +645,7 @@ export const fr = {
     },
   },
   friends: {
+    openChat: "Cliquez pour ouvrir la conversation",
     challengeCommanderTitle: "Défier en Commander (partie à 2 joueurs)",
     title: "Amis",
     buttonBadge: p({ one: "Amis ({count} nouveauté)", other: "Amis ({count} nouveautés)" }),
@@ -749,7 +754,7 @@ export const fr = {
   games: {
     choose: "Jeu",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic : Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "Bonne partie !",
@@ -799,6 +804,83 @@ export const fr = {
     notRanked: "Partie de Commander : jamais classée, aucune cote modifiée.",
     standings: "Classement de la partie",
     judgeCountersOf: "Compteurs de {name}",
+  },
+  formats: {
+    choose: "Format",
+    YGO_STANDARD: "Standard",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Standard",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Format avancé officiel : liste Forbidden & Limited actuelle du TCG, 8 000 PV.",
+    YGO_GENESYS: "Format officiel à points : pas de liste Forbidden & Limited, mais un plafond de 100 points par deck ; monstres Lien et Pendule interdits. 8 000 PV.",
+    YGO_EDISON: "Format rétro : cartes jusqu'à « The Shining Darkness », liste TCG de mars 2010 et règles de l'époque. 8 000 PV.",
+    MTG_STANDARD: "Extensions récentes (rotation), deck de 60 cartes au moins, 4 exemplaires au plus d'une carte. 20 PV.",
+    MTG_PAUPER: "Uniquement des cartes imprimées en commune, deck de 60 cartes au moins. 20 PV.",
+    MTG_COMMANDER: "Deck de 100 cartes en un seul exemplaire, mené par un commandant légendaire. 20 PV à 2 joueurs, 40 PV à 3 ou 4.",
+  },
+  banlist: {
+    tabs: {
+      label: "Sections de la banlist",
+      changes: "Derniers changements",
+      FORBIDDEN: "Interdites",
+      LIMITED: "Limitées",
+      SEMI_LIMITED: "Semi-limitées",
+      BANNED: "Bannies",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Points",
+    },
+    noChanges: "Aucun changement lors de la dernière mise à jour connue.",
+    freed: "Redevenues illimitées",
+    was: {
+      FORBIDDEN: "était interdite",
+      LIMITED: "était limitée",
+      SEMI_LIMITED: "était semi-limitée",
+    },
+    new: "New",
+    newHint: "Ajoutée ou modifiée lors de la dernière mise à jour",
+    title: "Banlist",
+    intro: "Cartes interdites ou limitées de chaque format, récupérées auprès des sources officielles et mises à jour automatiquement.",
+    formats: "Formats",
+    details: {
+      YGO_STANDARD: "Interdites : aucun exemplaire. Limitées : 1 exemplaire. Semi-limitées : 2 exemplaires (Main, Extra et Side Deck réunis).",
+      YGO_GENESYS: "Chaque carte a un coût en points ; le total du Main, de l'Extra et du Side Deck ne doit pas dépasser {cap} points. Les cartes absentes de la liste ne coûtent rien. Monstres Lien et Pendule interdits.",
+      YGO_EDISON: "Liste du 1er mars 2010 : le premier joueur pioche à son premier tour, une seule Carte Magie de Terrain en jeu à la fois, aucune mécanique plus récente (Xyz, Lien, Pendule).",
+      MTG_STANDARD: "Cartes bannies en Standard (les extensions légales tournent chaque année).",
+      MTG_PAUPER: "Cartes bannies en Pauper (en plus de la règle : uniquement des communes).",
+      MTG_COMMANDER: "Cartes bannies en Commander, et liste des « Game Changers » (cartes qui comptent pour évaluer la puissance d'un deck).",
+    },
+    frozen: "Liste figée (mars 2010) : elle ne change plus.",
+    updated: "Mise à jour : {date}",
+    unavailable: "La banlist est momentanément indisponible (source injoignable). Réessayez dans quelques minutes.",
+    search: "Rechercher une carte",
+    count: p({ one: "{count} carte", other: "{count} cartes" }),
+    none: "Aucune carte.",
+    points: "{points} pt",
+    status: {
+      FORBIDDEN: "Interdites",
+      LIMITED: "Limitées (1 exemplaire)",
+      SEMI_LIMITED: "Semi-limitées (2 exemplaires)",
+      BANNED: "Bannies",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Cartes à points",
+    },
+  },
+  glossary: {
+    title: "Glossaire Magic",
+    intro: "Les mots-clés et notions de Magic: The Gathering, avec le terme anglais des cartes.",
+    search: "Rechercher un mot-clé",
+    englishNote: "Définitions en anglais.",
+    categories: {
+      EVERGREEN: "Capacités permanentes",
+      ACTIONS: "Actions",
+      MECHANICS: "Mécaniques fréquentes",
+      CONCEPTS: "Notions de jeu",
+      COMMANDER: "Commander",
+    },
   },
 };
 

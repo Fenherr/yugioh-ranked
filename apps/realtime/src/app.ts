@@ -13,8 +13,10 @@ import {
   CHALLENGE_TTL_MS,
   type CommanderCommand,
   commanderQueueSize,
+  type FormatId,
   type GameKind,
-  GAMES,
+  isFormat,
+  parseQueueMode,
   isFinal,
   JUDGE_EXTENSIONS_MIN,
   MAX_SPECTATORS,
@@ -33,7 +35,8 @@ import { MatchService } from "./matches/service.ts";
 import { MatchTimers } from "./matches/timers.ts";
 import { FriendService, type PresenceInfo } from "./friends/service.ts";
 import { JudgeService } from "./judges/service.ts";
-import { MatchmakingQueue } from "./matchmaking/queue.ts";
+import { DEFAULT_MODE, MatchmakingQueue } from "./matchmaking/queue.ts";
+import { displayedRating } from "./matches/ratings.ts";
 import { SpectatorChat } from "./spectators/chat.ts";
 import { iceServersFor } from "./turn.ts";
 
@@ -139,9 +142,11 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
   const challengeKey = (fromId: string, toId: string) => `${config.redisPrefix}:challenge:${fromId}:${toId}`;
 
   /** Crée un match et y envoie ses joueurs (matchmaking ou défi accepté). */
-  const startMatch = async (players: string[], kind: { game: GameKind; ranked: boolean }) => {
+  const startMatch = async (players: string[], kind: { format: FormatId; ranked: boolean }) => {
     const match =
-      kind.game === "MTG_COMMANDER" ? await matches.createCommander(players) : await matches.create(players[0], players[1], kind.ranked);
+      kind.format === "MTG_COMMANDER"
+        ? await matches.createCommander(players)
+        : await matches.create(players[0], players[1], kind.ranked, kind.format);
     for (const userId of players) {
       io.to(userRoom(userId)).emit("queue:status", { inQueue: false });
       io.to(userRoom(userId)).emit("match:found", { matchId: match.id });
@@ -240,7 +245,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
 
     socket.on("queue:join", (payload, ack) =>
       handle(ack, async () => {
-        const mode = QUEUE_MODES.find((m) => m === payload?.mode) ?? "RANKED";
+        const mode = QUEUE_MODES.find((m) => m === payload?.mode) ?? DEFAULT_MODE;
         const before = await queue.status(userId);
         const result = await queue.join(userId, await matches.findActiveMatchId(userId), mode);
         if (!result.ok) return result;
@@ -305,24 +310,32 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
           select: {
             id: true,
             game: true,
+            format: true,
             status: true,
             ranked: true,
             startedAt: true,
             endsAt: true,
             live: true,
-            seats: { orderBy: { seat: "asc" }, select: { user: { select: { username: true, displayUsername: true, rating: true } } } },
+            seats: {
+              orderBy: { seat: "asc" },
+              select: { user: { select: { username: true, displayUsername: true, ratings: { select: { format: true, rating: true } } } } },
+            },
           },
         });
         const summaries = await Promise.all(
           live.map(async (m) => {
             const count = (await spectatorsIn(m.id)).size;
-            const commander = m.game === "MTG_COMMANDER";
+            const commander = m.format === "MTG_COMMANDER";
             const games = commander ? ([0, 0] as [number, number]) : ((m.live as { games?: [number, number] } | null)?.games ?? [0, 0]);
             const lives = commander ? ((m.live as { seats?: { life: number }[] } | null)?.seats ?? []).map((s) => s.life) : null;
-            const players = m.seats.map(({ user: p }) => ({ username: p.displayUsername ?? p.username ?? "?", rating: Math.round(p.rating) }));
+            const players = m.seats.map(({ user: p }) => ({
+              username: p.displayUsername ?? p.username ?? "?",
+              rating: displayedRating(p.ratings, m.format),
+            }));
             return {
               id: m.id,
               game: m.game,
+              format: m.format,
               status: m.status,
               ranked: m.ranked,
               players,
@@ -395,8 +408,8 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
           fromName: me.displayUsername ?? me.username ?? "?",
           toId,
           expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS).toISOString(),
-          // Commander : partie à 2 joueurs ; sinon duel Yu-Gi-Oh! non classé.
-          game: GAMES.find((g) => g === payload?.game) ?? "YUGIOH",
+          // Format du défieur, toujours en non classé (Commander : partie à 2 joueurs).
+          format: isFormat(payload?.format) ? payload.format : "YGO_STANDARD",
         };
         await redis.set(challengeKey(userId, toId), JSON.stringify(challenge), "PX", CHALLENGE_TTL_MS);
         io.to(userRoom(toId)).emit("challenge:received", challenge);
@@ -425,8 +438,8 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
         if (await matches.findActiveMatchId(userId)) return { ok: false, error: "IN_MATCH" };
         if (await matches.findActiveMatchId(fromId)) return { ok: false, error: "FRIEND_BUSY" };
         await Promise.all([leaveQueue(fromId), leaveQueue(userId)]);
-        const { game } = JSON.parse(pending) as Challenge;
-        const match = await startMatch([fromId, userId], { game: game ?? "YUGIOH", ranked: false });
+        const { format } = JSON.parse(pending) as Challenge;
+        const match = await startMatch([fromId, userId], { format: isFormat(format) ? format : "YGO_STANDARD", ranked: false });
         io.to(userRoom(fromId)).emit("challenge:closed", { fromId, toId: userId, reason: "ACCEPTED", matchId: match.id });
         return { ok: true, data: { matchId: match.id } };
       }),
@@ -549,7 +562,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       "judge:commander-decide",
       judgeAction(async (matchId, { winnerId }: { matchId: string; winnerId: string | null }) => {
         const match = await matches.get(matchId);
-        if (match?.game !== "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
+        if (match?.format !== "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
         const winner = match.players.find((p) => p.id === winnerId);
         if (winnerId !== null && !winner) return { ok: false, error: "INVALID_DECLARATION" };
         await judges.system(matchId, `Décision du judge : ${winner ? `victoire de ${winner.username}` : "partie nulle"}.`);
@@ -675,8 +688,9 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     try {
       for (const { players, mode } of await queue.takeMatches(config.matchmakingTickMs * 5)) {
         try {
-          const commander = commanderQueueSize(mode) !== null;
-          await startMatch(players, { game: commander ? "MTG_COMMANDER" : "YUGIOH", ranked: mode === "RANKED" });
+          const { format, ranked, players: size } = parseQueueMode(mode);
+          const commander = size !== null;
+          await startMatch(players, { format, ranked });
           if (!commander) await queue.rememberOpponents(players[0], players[1]);
         } catch (error) {
           console.error("Création de match impossible", error);

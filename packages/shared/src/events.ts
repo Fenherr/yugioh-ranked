@@ -1,6 +1,8 @@
 // Contrat Socket.IO entre le navigateur et le serveur temps réel.
 
 import type { CommanderCommand, CommanderLive, CommanderLiveError } from "./commander-live.ts";
+import type { DuelFormatId, FormatId } from "./formats.ts";
+import { DUEL_FORMATS } from "./formats.ts";
 import type { CommanderPlayerCount, GameKind } from "./games.ts";
 import type { LiveError, LiveState, LpOperation } from "./live.ts";
 import type { CancelReason, MatchOutcome, MatchStatus, Score, TransitionError } from "./match-machine.ts";
@@ -17,7 +19,9 @@ export type RatingDelta = { userId: string; before: number; after: number };
 
 /** État d'un duel Yu-Gi-Oh! tel que vu par les joueurs (dates en ISO). */
 export type PublicMatch = {
-  game: "YUGIOH";
+  /** Jeu et format (Yu-Gi-Oh! Standard / Genesys / Edison, Magic Standard / Pauper) : Bo3 en 50 minutes. */
+  game: GameKind;
+  format: DuelFormatId;
   id: string;
   status: MatchStatus;
   /** false : match non classé, sans effet sur les cotes. */
@@ -50,7 +54,8 @@ export type PublicMatch = {
 
 /** État d'une partie de Commander (Magic) à 2, 3 ou 4 joueurs : une seule partie, sans chrono, jamais classée. */
 export type CommanderMatch = {
-  game: "MTG_COMMANDER";
+  game: "MAGIC";
+  format: "MTG_COMMANDER";
   id: string;
   status: MatchStatus;
   ranked: false;
@@ -72,21 +77,31 @@ export type CommanderMatch = {
   serverNow: string;
 };
 
-/** Match de n'importe quel jeu (diffusé dans la salle). */
+/** Match de n'importe quel format (diffusé dans la salle) ; à distinguer par `format`. */
 export type AnyMatch = PublicMatch | CommanderMatch;
 
 /**
- * Files d'attente : Yu-Gi-Oh! classée (cote en jeu) ou non classée, et Commander à 2, 3 ou 4 joueurs.
+ * Files d'attente : pour chaque format 1 contre 1, une file classée (cote du format en jeu) et une non classée ;
+ * pour Commander, une file par nombre de joueurs.
  */
-export type QueueMode = "RANKED" | "UNRANKED" | "COMMANDER_2" | "COMMANDER_3" | "COMMANDER_4";
-export const QUEUE_MODES: readonly QueueMode[] = ["RANKED", "UNRANKED", "COMMANDER_2", "COMMANDER_3", "COMMANDER_4"];
+export type QueueMode = `${DuelFormatId}:RANKED` | `${DuelFormatId}:UNRANKED` | `MTG_COMMANDER:${CommanderPlayerCount}`;
+export const QUEUE_MODES: readonly QueueMode[] = [
+  ...DUEL_FORMATS.flatMap((f) => [`${f}:RANKED` as const, `${f}:UNRANKED` as const]),
+  "MTG_COMMANDER:2",
+  "MTG_COMMANDER:3",
+  "MTG_COMMANDER:4",
+];
 
-/** Nombre de joueurs d'une file Commander (null pour les files Yu-Gi-Oh!). */
+/** Format, classement et nombre de joueurs (Commander) d'une file d'attente. */
+export function parseQueueMode(mode: QueueMode): { format: FormatId; ranked: boolean; players: CommanderPlayerCount | null } {
+  const [format, option] = mode.split(":") as [FormatId, string];
+  if (format === "MTG_COMMANDER") return { format, ranked: false, players: Number(option) as CommanderPlayerCount };
+  return { format, ranked: option === "RANKED", players: null };
+}
+
+/** Nombre de joueurs d'une file Commander (null pour les files 1 contre 1). */
 export function commanderQueueSize(mode: QueueMode): CommanderPlayerCount | null {
-  if (mode === "COMMANDER_2") return 2;
-  if (mode === "COMMANDER_3") return 3;
-  if (mode === "COMMANDER_4") return 4;
-  return null;
+  return parseQueueMode(mode).players;
 }
 
 export type QueueStatus =
@@ -128,6 +143,7 @@ export type RoomRole = "player" | "judge" | "spectator";
 export type LiveMatchSummary = {
   id: string;
   game: GameKind;
+  format: FormatId;
   status: MatchStatus;
   ranked: boolean;
   /** Joueurs dans l'ordre des sièges (2 en Yu-Gi-Oh!, 2 à 4 en Commander). */
@@ -195,8 +211,8 @@ export type FriendsSnapshot = { friends: Friend[]; requests: FriendRequest[] };
 export type DirectMessage = { id: string; fromId: string; toId: string; body: string; createdAt: string };
 
 /** Défi en duel non classé envoyé à un ami (valable quelques dizaines de secondes). */
-/** `game` : jeu du duel proposé (Commander : partie à 2 joueurs). */
-export type Challenge = { fromId: string; fromName: string; toId: string; expiresAt: string; game: GameKind };
+/** `format` : format du duel proposé, toujours non classé (Commander : partie à 2 joueurs). */
+export type Challenge = { fromId: string; fromName: string; toId: string; expiresAt: string; format: FormatId };
 
 /** Appel visible dans le tableau des judges. */
 export type JudgeCallSummary = {
@@ -206,6 +222,7 @@ export type JudgeCallSummary = {
   createdAt: string;
   openedBy: string;
   game: GameKind;
+  format: FormatId;
   /** Pseudos des joueurs, dans l'ordre des sièges (2 à 4). */
   players: string[];
   judge: { id: string; name: string } | null;
@@ -324,7 +341,7 @@ export interface ClientToServerEvents {
   "dm:history": (payload: { userId: string }, ack: Ack<DirectMessage[]>) => void;
   "dm:send": (payload: { userId: string; body: string }, ack: Ack<DirectMessage>) => void;
   "dm:read": (payload: { userId: string }) => void;
-  "challenge:send": (payload: { userId: string; game?: GameKind }, ack: Ack<Challenge>) => void;
+  "challenge:send": (payload: { userId: string; format?: FormatId }, ack: Ack<Challenge>) => void;
   "challenge:cancel": (payload: { userId: string }) => void;
   "challenge:respond": (payload: { userId: string; accept: boolean }, ack: Ack<{ matchId: string | null }>) => void;
 }

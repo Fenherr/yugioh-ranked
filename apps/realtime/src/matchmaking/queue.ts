@@ -3,6 +3,7 @@ import {
   type ActionError,
   commanderQueueSize,
   findPairs,
+  parseQueueMode,
   QUEUE_MODES,
   type QueueEntry,
   type QueueMode,
@@ -10,6 +11,7 @@ import {
   ratingWindow,
 } from "@ygo/shared";
 import type { Redis } from "ioredis";
+import { ratingIn } from "../matches/ratings.ts";
 
 // Retire deux joueurs de la file uniquement s'ils y sont encore tous les deux (atomique).
 const TAKE_PAIR = `
@@ -33,6 +35,10 @@ return 1`;
 
 const LAST_OPPONENT_TTL_S = 60 * 60;
 
+/** File par défaut : Yu-Gi-Oh! Standard classé. */
+export const DEFAULT_MODE: QueueMode = "YGO_STANDARD:RANKED";
+const slug = (mode: QueueMode) => mode.toLowerCase().replace(":", "-");
+
 export type JoinResult = { ok: true; status: QueueStatus } | { ok: false; error: ActionError; until?: string };
 
 /** Joueurs à réunir dans un même match, et la file dont ils viennent. */
@@ -53,20 +59,20 @@ export class MatchmakingQueue {
     prefix: string,
   ) {
     this.keys = {
-      // Le mode classé garde les clés d'origine (files en cours conservées lors d'une mise à jour).
-      queue: (mode: QueueMode) => (mode === "RANKED" ? `${prefix}:mm:queue` : `${prefix}:mm:${mode.toLowerCase()}:queue`),
-      joined: (mode: QueueMode) => (mode === "RANKED" ? `${prefix}:mm:joined` : `${prefix}:mm:${mode.toLowerCase()}:joined`),
+      // La file classée de Yu-Gi-Oh! Standard garde ses clés d'origine (file en cours conservée lors d'une mise à jour).
+      queue: (mode: QueueMode) => (mode === DEFAULT_MODE ? `${prefix}:mm:queue` : `${prefix}:mm:${slug(mode)}:queue`),
+      joined: (mode: QueueMode) => (mode === DEFAULT_MODE ? `${prefix}:mm:joined` : `${prefix}:mm:${slug(mode)}:joined`),
       lock: `${prefix}:mm:lock`,
       last: (userId: string) => `${prefix}:mm:last:${userId}`,
     };
   }
 
-  async join(userId: string, activeMatchId: string | null, mode: QueueMode = "RANKED"): Promise<JoinResult> {
+  async join(userId: string, activeMatchId: string | null, mode: QueueMode = DEFAULT_MODE): Promise<JoinResult> {
     if (activeMatchId) return { ok: false, error: "IN_MATCH" };
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, emailVerified: true, banned: true, banExpires: true, rating: true, queueBanUntil: true },
+      select: { username: true, emailVerified: true, banned: true, banExpires: true, queueBanUntil: true },
     });
     const suspended = user?.banned && (!user.banExpires || user.banExpires > new Date());
     if (!user || suspended) return { ok: false, error: "UNAUTHORIZED" };
@@ -75,11 +81,13 @@ export class MatchmakingQueue {
       return { ok: false, error: "QUEUE_COOLDOWN", until: user.queueBanUntil.toISOString() };
     }
 
+    // Appariement par la cote du format de la file.
+    const { rating } = await ratingIn(prisma, userId, parseQueueMode(mode).format);
     const multi = this.redis.multi();
     for (const other of QUEUE_MODES) if (other !== mode) multi.zrem(this.keys.queue(other), userId).hdel(this.keys.joined(other), userId);
     const now = Date.now();
     await multi
-      .zadd(this.keys.queue(mode), "NX", commanderQueueSize(mode) ? now : user.rating, userId)
+      .zadd(this.keys.queue(mode), "NX", commanderQueueSize(mode) ? now : rating, userId)
       .hsetnx(this.keys.joined(mode), userId, now)
       .exec();
     return { ok: true, status: await this.status(userId) };
@@ -174,12 +182,11 @@ export class MatchmakingQueue {
   }
 
   /** Remet un joueur en file (si la création du match a échoué). */
-  async requeue(userId: string, joinedAt: number, mode: QueueMode = "RANKED") {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { rating: true } });
-    if (!user) return;
+  async requeue(userId: string, joinedAt: number, mode: QueueMode = DEFAULT_MODE) {
+    const { rating } = await ratingIn(prisma, userId, parseQueueMode(mode).format);
     await this.redis
       .multi()
-      .zadd(this.keys.queue(mode), commanderQueueSize(mode) ? joinedAt : user.rating, userId)
+      .zadd(this.keys.queue(mode), commanderQueueSize(mode) ? joinedAt : rating, userId)
       .hset(this.keys.joined(mode), userId, joinedAt)
       .exec();
   }

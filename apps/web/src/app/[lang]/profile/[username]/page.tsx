@@ -1,4 +1,4 @@
-import { PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
+import { DUEL_FORMATS, type DuelFormatId, isDuelFormat, PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
 import { Dices, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -12,6 +12,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   canViewDetails,
   type DiceStats,
+  type FormatStats,
+  getFormatStats,
   getDiceStats,
   getMatchHistory,
   getProfile,
@@ -24,6 +26,8 @@ import {
 } from "@/lib/stats";
 import { getT } from "@/i18n/server";
 import { getCurrentSeason, getSeasonHistory } from "@/lib/seasons";
+import { formatLabel } from "@/lib/format-label";
+import { getGameAndFormat } from "@/lib/game-server";
 import { getSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -52,12 +56,15 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
   if (!profile) notFound();
 
   const page = parsePage(query.page);
-  const [t, season, session] = await Promise.all([getT(), getCurrentSeason(), getSession()]);
+  // Format des statistiques : celui demandé (?format=), sinon celui de l'en-tête s'il est classé.
+  const { format: headerFormat } = await getGameAndFormat();
+  const format: DuelFormatId = isDuelFormat(query.format) ? query.format : isDuelFormat(headerFormat) ? headerFormat : "YGO_STANDARD";
+  const [t, season, session, stats] = await Promise.all([getT(), getCurrentSeason(format), getSession(), getFormatStats(profile.id, format)]);
 
   if (!(await canViewDetails(profile, session?.user ?? null))) {
     return (
       <>
-        <ProfileHeader profile={profile} season={season.number} />
+        <ProfileHeader profile={profile} season={season.number} stats={stats} format={format} />
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -71,10 +78,10 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
   }
 
   const [dice, ratingHistory, history, pastSeasons, commander] = await Promise.all([
-    getDiceStats(profile.id),
-    getRatingHistory(profile.id, season.startedAt),
+    getDiceStats(profile.id, format),
+    getRatingHistory(profile.id, format, season.startedAt),
     getMatchHistory(profile.id, page),
-    getSeasonHistory(profile.id),
+    getSeasonHistory(profile.id, format),
     getCommanderStats(profile.id),
   ]);
 
@@ -88,13 +95,25 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
 
   return (
     <>
-      <ProfileHeader profile={profile} season={season.number} />
+      <ProfileHeader profile={profile} season={season.number} stats={stats} format={format} />
+      <nav aria-label={t("profile.formats")} className="flex flex-wrap gap-2 text-sm">
+        {DUEL_FORMATS.map((f) => (
+          <Link
+            key={f}
+            href={`/profile/${profile.username}?format=${f}`}
+            aria-current={f === format ? "page" : undefined}
+            className={cn("rounded-full border px-3 py-1 hover:bg-muted", f === format && "border-primary bg-primary/10")}
+          >
+            {formatLabel(t, f)}
+          </Link>
+        ))}
+      </nav>
       {profile.profilePrivate && session?.user.id === profile.id && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Lock className="size-3.5" /> {t("profile.private.own")}
         </p>
       )}
-      <StatsGrid profile={profile} dice={dice} />
+      <StatsGrid stats={stats} dice={dice} />
 
       <Card>
         <CardHeader>
@@ -111,7 +130,7 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
       {commander.played > 0 && (
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-sm">{t("games.MTG_COMMANDER")}</CardTitle>
+            <CardTitle className="text-sm">{formatLabel(t, "MTG_COMMANDER")}</CardTitle>
             <CardDescription className="text-xs">{t("profile.commanderText")}</CardDescription>
           </CardHeader>
           <CardContent className="flex gap-8 text-sm">
@@ -161,7 +180,7 @@ async function PastSeasons({ seasons }: { seasons: Awaited<ReturnType<typeof get
   );
 }
 
-async function ProfileHeader({ profile, season }: { profile: Profile; season: number }) {
+async function ProfileHeader({ profile, season, stats, format }: { profile: Profile; season: number; stats: FormatStats; format: DuelFormatId }) {
   const t = await getT();
   return (
     <Card>
@@ -173,19 +192,20 @@ async function ProfileHeader({ profile, season }: { profile: Profile; season: nu
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
             <span className="truncate">{profile.displayName}</span>
-            <TierBadge tier={profile.tier} />
+            <TierBadge tier={stats.tier} />
           </h1>
           <p className="text-sm text-muted-foreground">
-            {profile.rank
-              ? t("profile.rank", { rank: profile.rank, season })
-              : t("profile.placement", { season, played: profile.matchesPlayed, total: PLACEMENT_MATCHES })}{" "}
+            {formatLabel(t, format)} ·{" "}
+            {stats.rank
+              ? t("profile.rank", { rank: stats.rank, season })
+              : t("profile.placement", { season, played: stats.matchesPlayed, total: PLACEMENT_MATCHES })}{" "}
             · {t("profile.joined", { date: profile.createdAt.toLocaleDateString(t.intl, { month: "long", year: "numeric" }) })}
           </p>
           {profile.suspended && <p className="text-sm text-destructive">{t("profile.suspended")}</p>}
         </div>
         <div className="text-right max-sm:basis-full max-sm:text-left">
-          <p className="font-mono text-4xl font-bold tabular-nums">{Math.round(profile.rating)}</p>
-          <p className="text-xs text-muted-foreground">{t("play.rating")} · ±{Math.round(profile.ratingDeviation * 2)}</p>
+          <p className="font-mono text-4xl font-bold tabular-nums">{Math.round(stats.rating)}</p>
+          <p className="text-xs text-muted-foreground">{t("play.rating")} · ±{Math.round(stats.ratingDeviation * 2)}</p>
         </div>
       </CardContent>
     </Card>
@@ -195,13 +215,13 @@ async function ProfileHeader({ profile, season }: { profile: Profile; season: nu
 const percent = (t: T, wins: number, played: number) =>
   played === 0 ? "—" : (wins / played).toLocaleString(t.intl, { style: "percent" });
 
-async function StatsGrid({ profile, dice }: { profile: Profile; dice: DiceStats }) {
+async function StatsGrid({ stats: format, dice }: { stats: FormatStats; dice: DiceStats }) {
   const t = await getT();
   const stats = [
-    { label: t("profile.rankedMatches"), value: String(profile.matchesPlayed) },
-    { label: t("play.wins"), value: String(profile.wins) },
-    { label: t("play.losses"), value: String(profile.losses) },
-    { label: t("profile.winRate"), value: percent(t, profile.wins, profile.matchesPlayed) },
+    { label: t("profile.rankedMatches"), value: String(format.matchesPlayed) },
+    { label: t("play.wins"), value: String(format.wins) },
+    { label: t("play.losses"), value: String(format.losses) },
+    { label: t("profile.winRate"), value: percent(t, format.wins, format.matchesPlayed) },
   ];
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -336,8 +356,8 @@ async function MatchHistory({
                       {formatDate(t, entry.date)}
                     </td>
                     <td className="py-2 pr-3">
-                      {entry.game === "MTG_COMMANDER" && (
-                        <span className="mr-1.5 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{t("profile.history.commander")}</span>
+                      {entry.format !== "YGO_STANDARD" && (
+                        <span className="mr-1.5 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{formatLabel(t, entry.format)}</span>
                       )}
                       {entry.opponents.map((opponent, i) => (
                         <span key={i}>

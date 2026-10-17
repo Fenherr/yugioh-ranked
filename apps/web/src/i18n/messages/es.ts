@@ -20,6 +20,9 @@ export const es: Messages = {
     validate: "Confirmar",
   },
   nav: {
+    menu: "Menú",
+    banlist: "Banlist",
+    glossary: "Glosario",
     play: "Jugar",
     leaderboard: "Clasificación",
     live: "En directo",
@@ -48,7 +51,7 @@ export const es: Messages = {
   home: {
     mtg: {
       title: "Tus partidas de Magic en persona, <accent>a distancia</accent>.",
-      subtitle: "Commander a 2, 3 o 4 jugadores, con tus propios mazos, por webcam. Una partida, sin reloj.",
+      subtitle: "Estándar y Pauper en duelos clasificatorios, Commander a 2, 3 o 4 jugadores: con tus propios mazos, por webcam.",
       features: {
         pods: {
           title: "2, 3 o 4 jugadores",
@@ -62,9 +65,9 @@ export const es: Messages = {
           title: "Vidas, veneno, comandante",
           text: "Cada uno lleva sus contadores y todos los ven en directo: 21 daños de un comandante o 10 venenos te hacen perder.",
         },
-        noClock: {
-          title: "Sin reloj",
-          text: "Una sola partida, el tiempo que haga falta. Gana el último que quede en juego.",
+        ranked: {
+          title: "Estándar y Pauper clasificatorios",
+          text: "Bo3 en 50 minutos, una puntuación y una clasificación por formato.",
         },
       },
     },
@@ -508,6 +511,7 @@ export const es: Messages = {
     placement: "En posicionamiento ({played}/{total} duelos)",
   },
   profile: {
+    formats: "Formatos",
     commanderText: "Partidas de Commander terminadas (nunca clasificatorias).",
     private: {
       title: "Perfil privado",
@@ -640,6 +644,7 @@ export const es: Messages = {
     },
   },
   friends: {
+    openChat: "Haz clic para abrir la conversación",
     challengeCommanderTitle: "Desafiar a Commander (partida de 2 jugadores)",
     title: "Amigos",
     buttonBadge: p({ one: "Amigos ({count} novedad)", other: "Amigos ({count} novedades)" }),
@@ -748,7 +753,7 @@ export const es: Messages = {
   games: {
     choose: "Juego",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic: Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "¡Buena partida!",
@@ -798,5 +803,82 @@ export const es: Messages = {
     notRanked: "Partida de Commander: nunca clasificatoria, ninguna puntuación modificada.",
     standings: "Clasificación de la partida",
     judgeCountersOf: "Contadores de {name}",
+  },
+  formats: {
+    choose: "Formato",
+    YGO_STANDARD: "Estándar",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Estándar",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Formato avanzado oficial: lista actual de cartas prohibidas y limitadas del TCG, 8000 LP.",
+    YGO_GENESYS: "Formato oficial por puntos: sin lista de prohibidas, pero con un máximo de 100 puntos por mazo; no se permiten monstruos de Enlace ni de Péndulo. 8000 LP.",
+    YGO_EDISON: "Formato retro: cartas hasta «The Shining Darkness», lista TCG de marzo de 2010 y las reglas de la época. 8000 LP.",
+    MTG_STANDARD: "Expansiones recientes (rotación), mazos de 60 cartas como mínimo, 4 copias como máximo de una carta. 20 vidas.",
+    MTG_PAUPER: "Solo cartas impresas como comunes, mazos de 60 cartas como mínimo. 20 vidas.",
+    MTG_COMMANDER: "Mazo de 100 cartas sin repetir, liderado por un comandante legendario. 20 vidas a 2 jugadores, 40 a 3 o 4.",
+  },
+  banlist: {
+    tabs: {
+      label: "Secciones de la banlist",
+      changes: "Últimos cambios",
+      FORBIDDEN: "Prohibidas",
+      LIMITED: "Limitadas",
+      SEMI_LIMITED: "Semilimitadas",
+      BANNED: "Baneadas",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Puntos",
+    },
+    noChanges: "Sin cambios en la última actualización conocida.",
+    freed: "De nuevo ilimitadas",
+    was: {
+      FORBIDDEN: "estaba prohibida",
+      LIMITED: "estaba limitada",
+      SEMI_LIMITED: "estaba semilimitada",
+    },
+    new: "Nuevo",
+    newHint: "Añadida o modificada en la última actualización",
+    title: "Banlist",
+    intro: "Cartas prohibidas o limitadas de cada formato, tomadas de las fuentes oficiales y actualizadas automáticamente.",
+    formats: "Formatos",
+    details: {
+      YGO_STANDARD: "Prohibidas: ninguna copia. Limitadas: 1 copia. Semilimitadas: 2 copias (Main, Extra y Side Deck juntos).",
+      YGO_GENESYS: "Cada carta tiene un coste en puntos; el Main, el Extra y el Side Deck juntos no deben superar {cap} puntos. Las cartas que no están en la lista no cuestan nada. No se permiten monstruos de Enlace ni de Péndulo.",
+      YGO_EDISON: "Lista del 1 de marzo de 2010: el primer jugador roba en su primer turno, solo una Carta Mágica de Campo en juego a la vez, sin mecánicas posteriores como Xyz, Enlace o Péndulo.",
+      MTG_STANDARD: "Cartas prohibidas en Estándar (las expansiones legales rotan cada año).",
+      MTG_PAUPER: "Cartas prohibidas en Pauper (además de la regla: solo comunes).",
+      MTG_COMMANDER: "Cartas prohibidas en Commander y la lista de «Game Changers» (cartas que cuentan para valorar la potencia de un mazo).",
+    },
+    frozen: "Lista congelada (marzo de 2010): ya no cambia.",
+    updated: "Actualizada: {date}",
+    unavailable: "La banlist no está disponible por el momento (fuente inaccesible). Vuelve a intentarlo en unos minutos.",
+    search: "Buscar una carta",
+    count: p({ one: "{count} carta", other: "{count} cartas" }),
+    none: "Ninguna carta.",
+    points: "{points} pt",
+    status: {
+      FORBIDDEN: "Prohibidas",
+      LIMITED: "Limitadas (1 copia)",
+      SEMI_LIMITED: "Semilimitadas (2 copias)",
+      BANNED: "Prohibidas",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Cartas con puntos",
+    },
+  },
+  glossary: {
+    title: "Glosario de Magic",
+    intro: "Palabras clave y conceptos de Magic: The Gathering, con el término francés de las cartas.",
+    search: "Buscar una palabra clave",
+    englishNote: "Definiciones en inglés.",
+    categories: {
+      EVERGREEN: "Habilidades permanentes",
+      ACTIONS: "Acciones",
+      MECHANICS: "Mecánicas frecuentes",
+      CONCEPTS: "Conceptos de juego",
+      COMMANDER: "Commander",
+    },
   },
 };

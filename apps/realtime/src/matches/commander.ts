@@ -6,10 +6,19 @@ import {
   type CommanderMatch,
   type CommanderPlayerCount,
   type CommanderState,
+  type FormatId,
   initialCommanderLive,
 } from "@ygo/shared";
 
-const userSelect = { id: true, username: true, displayUsername: true, image: true, rating: true } as const;
+import { displayedRating } from "./ratings.ts";
+
+const userSelect = {
+  id: true,
+  username: true,
+  displayUsername: true,
+  image: true,
+  ratings: { select: { format: true, rating: true } },
+} as const;
 
 export const matchInclude = {
   player1: { select: userSelect },
@@ -59,24 +68,26 @@ export function publicJudgeCall(row: MatchRow) {
     : null;
 }
 
-export function publicPlayer(user: MatchRow["player1"], ready: boolean) {
+/** Joueur tel qu'affiché dans la salle, avec sa cote dans le format du match. */
+export function publicPlayer(user: MatchRow["player1"], ready: boolean, format: FormatId) {
   return {
     id: user.id,
     username: user.displayUsername ?? user.username ?? "?",
     image: user.image,
-    rating: Math.round(user.rating),
+    rating: displayedRating(user.ratings, format),
     ready,
   };
 }
 
 export function toCommanderPublic(row: MatchRow): CommanderMatch {
   return {
-    game: "MTG_COMMANDER",
+    game: "MAGIC",
+    format: "MTG_COMMANDER",
     id: row.id,
     status: row.status,
     ranked: false,
     playerCount: row.playerCount as CommanderPlayerCount,
-    players: row.seats.map((s) => publicPlayer(s.user, s.ready)),
+    players: row.seats.map((s) => publicPlayer(s.user, s.ready, row.format)),
     readyDeadline: row.readyDeadline.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
     phaseDeadline: row.phaseDeadline?.toISOString() ?? null,

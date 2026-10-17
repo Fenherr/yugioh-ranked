@@ -7,8 +7,9 @@ import { useEffect, useState } from "react";
 import { TierBadge } from "@/components/tier-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
-import { useGame } from "@/lib/game";
+import { useFormat } from "@/lib/game";
 import { formatCountdown, useServerClock, useSocket } from "@/lib/realtime";
+import { formatLabel } from "@/lib/format-label";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 10_000;
@@ -21,8 +22,8 @@ export function WatchList() {
   const [matches, setMatches] = useState<LiveMatchSummary[] | null>(null);
   const [sort, setSort] = useState<Sort>("rating");
   const now = useServerClock(0);
-  // Seulement les matchs du jeu choisi dans l'en-tête.
-  const game = useGame();
+  // Seulement les matchs du format choisi dans l'en-tête.
+  const format = useFormat();
 
   useEffect(() => {
     if (!connected) return;
@@ -42,7 +43,7 @@ export function WatchList() {
       </div>
     );
   }
-  const shown = matches.filter((m) => m.game === game);
+  const shown = matches.filter((m) => m.format === format);
   if (shown.length === 0) {
     return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("watch.none")}</p>;
   }
@@ -50,13 +51,13 @@ export function WatchList() {
   // Temps restant au chrono ; les matchs pas encore commencés passent en dernier dans le tri par temps.
   const remaining = (m: LiveMatchSummary) => (m.endsAt ? Math.max(0, new Date(m.endsAt).getTime() - now) : null);
   const sorted =
-    sort === "rating" || game === "MTG_COMMANDER"
+    sort === "rating" || format === "MTG_COMMANDER"
       ? shown
       : [...shown].sort((a, b) => (remaining(a) ?? Infinity) - (remaining(b) ?? Infinity));
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={cn("flex flex-wrap items-center gap-2 text-sm", game === "MTG_COMMANDER" && "hidden")}>
+      <div className={cn("flex flex-wrap items-center gap-2 text-sm", format === "MTG_COMMANDER" && "hidden")}>
         <span className="text-muted-foreground">{t("watch.sortBy")}</span>
         {(
           [
@@ -82,7 +83,7 @@ export function WatchList() {
       <ul className="flex flex-col gap-3" aria-label={t("watch.title")}>
         {sorted.map((match) => {
           const left = remaining(match);
-          if (match.game === "MTG_COMMANDER") return <CommanderRow key={match.id} match={match} />;
+          if (match.format === "MTG_COMMANDER") return <CommanderRow key={match.id} match={match} />;
           return (
             <li key={match.id} className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
               <div className="flex w-20 flex-col items-center" title={t("watch.averageTitle")}>
@@ -151,7 +152,7 @@ function CommanderRow({ match }: { match: LiveMatchSummary }) {
           ))}
         </p>
         <p className="text-xs text-muted-foreground">
-          {t("games.MTG_COMMANDER")} · {t(`watch.listStatus.${match.status as "READY_CHECK"}`)}
+          {formatLabel(t, "MTG_COMMANDER")} · {t(`watch.listStatus.${match.status as "READY_CHECK"}`)}
         </p>
       </div>
       <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("watch.spectatorsTitle")}>

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
+import { formatLabel } from "@/lib/format-label";
 import { actionErrorMessage, type RealtimeSocket, useServerClock, useSocket } from "@/lib/realtime";
 import { setJudgeGamesAction } from "./actions";
 
@@ -106,7 +107,7 @@ export function JudgeDashboard({ userId, initialGames }: { userId: string; initi
           >
             <div className="min-w-0 flex-1">
               <p className="font-medium">
-                <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal">{t(`games.${call.game}`)}</span>
+                <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal">{formatLabel(t, call.format)}</span>
                 {call.players.join(call.players.length === 2 ? " vs " : " · ")}
               </p>
               <p className="text-xs text-muted-foreground">

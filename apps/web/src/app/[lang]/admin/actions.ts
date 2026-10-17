@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@ygo/db";
-import { BUILTIN_FORBIDDEN_WORDS, findForbiddenWord, normalizeWord } from "@ygo/shared";
+import { BUILTIN_FORBIDDEN_WORDS, type DuelFormatId, findForbiddenWord, isDuelFormat, normalizeWord } from "@ygo/shared";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
@@ -99,12 +99,13 @@ export async function unbanPlayerAction(userId: string): Promise<ActionResult> {
  * Fin de saison : classement archivé, cotes et statistiques remises à zéro.
  * Les litiges classés doivent être tranchés avant ; les matchs classés en cours sont annulés.
  */
-export async function resetSeasonAction(confirmation: string): Promise<ActionResult> {
+export async function resetSeasonAction(format: DuelFormatId, confirmation: string): Promise<ActionResult> {
   const admin = await requireAdmin();
+  if (!isDuelFormat(format)) return { ok: false, message: "Format inconnu." };
   if (confirmation.trim().toUpperCase() !== RESET_SEASON_CONFIRMATION) {
     return { ok: false, message: `Tapez « ${RESET_SEASON_CONFIRMATION} » pour confirmer.` };
   }
-  const open = await openRankedMatches();
+  const open = await openRankedMatches(format);
   const disputes = open.filter((m) => m.status === "DISPUTED").length;
   if (disputes > 0) {
     return { ok: false, message: `Tranchez d'abord ${disputes > 1 ? `les ${disputes} litiges` : "le litige"} en cours.` };
@@ -113,7 +114,7 @@ export async function resetSeasonAction(confirmation: string): Promise<ActionRes
     const result = await cancelMatch(match.id, admin.id);
     if (!result.ok && result.error !== "WRONG_STATUS") return failure(result.error);
   }
-  const next = await endSeason();
+  const next = await endSeason(format);
   refresh();
   return { ok: true, message: `Saison ${next - 1} terminée : la saison ${next} commence.` };
 }
@@ -159,16 +160,17 @@ export async function testUsernameAction(username: string): Promise<string | nul
  * Effacement total du classement (irréversible) : matchs classés, saisons, cotes. Les matchs classés en
  * cours, litiges compris, sont d'abord annulés pour arrêter proprement minuteurs et salles.
  */
-export async function wipeRankedAction(confirmation: string): Promise<ActionResult> {
+export async function wipeRankedAction(format: DuelFormatId, confirmation: string): Promise<ActionResult> {
   const admin = await requireAdmin();
+  if (!isDuelFormat(format)) return { ok: false, message: "Format inconnu." };
   if (confirmation.trim().toUpperCase() !== WIPE_RANKED_CONFIRMATION) {
     return { ok: false, message: `Tapez « ${WIPE_RANKED_CONFIRMATION} » pour confirmer.` };
   }
-  for (const match of await openRankedMatches()) {
+  for (const match of await openRankedMatches(format)) {
     const result = await cancelMatch(match.id, admin.id);
     if (!result.ok && result.error !== "WRONG_STATUS") return failure(result.error);
   }
-  await wipeRanked();
+  await wipeRanked(format);
   refresh();
   return { ok: true, message: "Classement entièrement effacé : la saison 1 recommence." };
 }

@@ -26,6 +26,7 @@ import { useLocalMedia } from "@/lib/media";
 import { usePeerConnection } from "@/lib/peer";
 import { useSpectatorUplink } from "@/lib/spectate";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
+import { formatLabel } from "@/lib/format-label";
 import { cn } from "@/lib/utils";
 import { CommanderRoom } from "./commander-room";
 import { DeclareDialog } from "./declare-dialog";
@@ -117,7 +118,7 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
   }
 
   const props = { userId, act, pending, now, equalCameras };
-  if (match.game === "MTG_COMMANDER") return <CommanderRoom match={match} {...props} />;
+  if (match.format === "MTG_COMMANDER") return <CommanderRoom match={match} {...props} />;
   return <YugiohRoom match={match} {...props} />;
 }
 
@@ -181,6 +182,7 @@ function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProp
       fullscreenOverlay={
         match.status !== "READY_CHECK" && (
           <FullscreenLp
+            format={match.format}
             live={match.live}
             mySlot={mySlot}
             send={sendLive}
@@ -221,7 +223,7 @@ function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProp
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            {match.ranked ? t("match.ranked") : t("match.unranked")} · {t("match.format")}
+            {formatLabel(t, match.format)} · {match.ranked ? t("match.ranked") : t("match.unranked")} · {t("match.format")}
             {uplink.spectators > 0 && (
               <span className="flex items-center gap-1 text-primary" title={t("match.spectatorsTitle")}>
                 <Eye className="size-3.5" /> {t("match.spectators", { count: uplink.spectators })}
@@ -284,7 +286,7 @@ function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProp
         <div className="flex flex-col gap-4">
           <ScoreBar live={match.live} mySlot={mySlot} myName={me.username} opponentName={opponent.username} />
           <div className="grid gap-4 md:grid-cols-2">
-            <MyLp live={match.live} slot={mySlot} send={sendLive} disabled={match.status !== "IN_PROGRESS"} />
+            <MyLp live={match.live} slot={mySlot} send={sendLive} disabled={match.status !== "IN_PROGRESS"} format={match.format} />
             <OpponentLp live={match.live} slot={mySlot === 0 ? 1 : 0} name={opponent.username} />
           </div>
         </div>

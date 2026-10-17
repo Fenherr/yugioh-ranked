@@ -20,6 +20,9 @@ export const en: Messages = {
     validate: "Confirm",
   },
   nav: {
+    menu: "Menu",
+    banlist: "Banlist",
+    glossary: "Glossary",
     play: "Play",
     leaderboard: "Leaderboard",
     live: "Live",
@@ -48,7 +51,7 @@ export const en: Messages = {
   home: {
     mtg: {
       title: "Your real-life Magic games, <accent>remotely</accent>.",
-      subtitle: "Commander with 2, 3 or 4 players, with your own decks, over webcam. One game, no timer.",
+      subtitle: "Standard and Pauper as ranked duels, Commander with 2, 3 or 4 players: with your own decks, over webcam.",
       features: {
         pods: {
           title: "2, 3 or 4 players",
@@ -62,9 +65,9 @@ export const en: Messages = {
           title: "Life, poison, commander",
           text: "Everyone tracks their own counters and everyone sees them live: 21 damage from one commander or 10 poison counters make you lose.",
         },
-        noClock: {
-          title: "No timer",
-          text: "A single game, as long as it takes. The last player standing wins.",
+        ranked: {
+          title: "Ranked Standard and Pauper",
+          text: "Bo3 in 50 minutes, a rating and a leaderboard for each format.",
         },
       },
     },
@@ -508,6 +511,7 @@ export const en: Messages = {
     placement: "In placement ({played}/{total} matches)",
   },
   profile: {
+    formats: "Formats",
     commanderText: "Finished Commander games (never ranked).",
     private: {
       title: "Private profile",
@@ -640,6 +644,7 @@ export const en: Messages = {
     },
   },
   friends: {
+    openChat: "Click to open the conversation",
     challengeCommanderTitle: "Challenge to Commander (2-player game)",
     title: "Friends",
     buttonBadge: p({ one: "Friends ({count} new)", other: "Friends ({count} new)" }),
@@ -748,7 +753,7 @@ export const en: Messages = {
   games: {
     choose: "Game",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic: Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "Have a good game!",
@@ -798,5 +803,82 @@ export const en: Messages = {
     notRanked: "Commander game: never ranked, no rating changed.",
     standings: "Game standings",
     judgeCountersOf: "{name}'s counters",
+  },
+  formats: {
+    choose: "Format",
+    YGO_STANDARD: "Standard",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Standard",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Official Advanced format: current TCG Forbidden & Limited List, 8,000 LP.",
+    YGO_GENESYS: "Official points format: no Forbidden & Limited List but a 100-point cap per deck; Link and Pendulum Monsters are not allowed. 8,000 LP.",
+    YGO_EDISON: "Retro format: cards up to The Shining Darkness, March 2010 TCG list and the rules of the time. 8,000 LP.",
+    MTG_STANDARD: "Recent sets (rotating), decks of at least 60 cards, at most 4 copies of a card. 20 life.",
+    MTG_PAUPER: "Only cards printed at common, decks of at least 60 cards. 20 life.",
+    MTG_COMMANDER: "100-card singleton deck led by a legendary commander. 20 life with 2 players, 40 with 3 or 4.",
+  },
+  banlist: {
+    tabs: {
+      label: "Banlist sections",
+      changes: "Latest changes",
+      FORBIDDEN: "Forbidden",
+      LIMITED: "Limited",
+      SEMI_LIMITED: "Semi-Limited",
+      BANNED: "Banned",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Points",
+    },
+    noChanges: "No changes in the latest known update.",
+    freed: "Now unlimited",
+    was: {
+      FORBIDDEN: "was Forbidden",
+      LIMITED: "was Limited",
+      SEMI_LIMITED: "was Semi-Limited",
+    },
+    new: "New",
+    newHint: "Added or changed in the latest update",
+    title: "Banlist",
+    intro: "Forbidden and limited cards for each format, taken from the official sources and updated automatically.",
+    formats: "Formats",
+    details: {
+      YGO_STANDARD: "Forbidden: no copies. Limited: 1 copy. Semi-Limited: 2 copies (Main, Extra and Side Deck combined).",
+      YGO_GENESYS: "Each card has a point cost; Main, Extra and Side Deck together must not exceed {cap} points. Cards not on the list cost nothing. Link and Pendulum Monsters are not allowed.",
+      YGO_EDISON: "List of March 1, 2010: the first player draws on their first turn, only one Field Spell in play at a time, no later mechanics such as Xyz, Link or Pendulum.",
+      MTG_STANDARD: "Cards banned in Standard (legal sets rotate every year).",
+      MTG_PAUPER: "Cards banned in Pauper (on top of the rule: commons only).",
+      MTG_COMMANDER: "Cards banned in Commander, and the \"Game Changers\" list (cards that count when rating a deck's power).",
+    },
+    frozen: "Frozen list (March 2010): it no longer changes.",
+    updated: "Updated: {date}",
+    unavailable: "The banlist is temporarily unavailable (source unreachable). Please try again in a few minutes.",
+    search: "Search for a card",
+    count: p({ one: "{count} card", other: "{count} cards" }),
+    none: "No cards.",
+    points: "{points} pt",
+    status: {
+      FORBIDDEN: "Forbidden",
+      LIMITED: "Limited (1 copy)",
+      SEMI_LIMITED: "Semi-Limited (2 copies)",
+      BANNED: "Banned",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Point cards",
+    },
+  },
+  glossary: {
+    title: "Magic glossary",
+    intro: "Magic: The Gathering keywords and concepts, with the French card terms.",
+    search: "Search for a keyword",
+    englishNote: "Definitions in English.",
+    categories: {
+      EVERGREEN: "Evergreen abilities",
+      ACTIONS: "Keyword actions",
+      MECHANICS: "Common mechanics",
+      CONCEPTS: "Game concepts",
+      COMMANDER: "Commander",
+    },
   },
 };

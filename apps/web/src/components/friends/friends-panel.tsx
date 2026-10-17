@@ -38,7 +38,8 @@ import {
   useSocket,
   useSocketEvent,
 } from "@/lib/realtime";
-import { useGame } from "@/lib/game";
+import { formatLabel } from "@/lib/format-label";
+import { useFormat } from "@/lib/game";
 import { playSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +57,7 @@ const EMPTY: FriendsSnapshot = { friends: [], requests: [] };
  */
 export function FriendsPanel({ userId }: { userId: string }) {
   const t = useT();
-  const game = useGame();
+  const format = useFormat();
   const router = useRouter();
   const pathname = usePathname();
   const { socket, connected } = useSocket();
@@ -68,6 +69,11 @@ export function FriendsPanel({ userId }: { userId: string }) {
     setOpenedOn(pathname);
   }
   const [snapshot, setSnapshot] = useState<FriendsSnapshot>(EMPTY);
+  // Dernière liste connue, lue par les gestionnaires d'événements (pseudo de l'expéditeur d'un message).
+  const snapshotRef = useRef(snapshot);
+  useEffect(() => {
+    snapshotRef.current = snapshot;
+  }, [snapshot]);
   const [chatWith, setChatWith] = useState<string | null>(null);
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Challenge[]>([]);
@@ -116,21 +122,36 @@ export function FriendsPanel({ userId }: { userId: string }) {
           return;
         }
         playSound("message");
-        setSnapshot((current) => {
-          const friend = current.friends.find((f) => f.id === message.fromId);
-          if (friend)
-            toast(t("friends.messageFrom", { name: friend.username }), {
-              description: message.body,
-            });
-          return {
-            ...current,
-            friends: current.friends.map((f) =>
-              f.id === message.fromId ? { ...f, unread: f.unread + 1 } : f,
-            ),
-          };
-        });
+        // Notification cliquable : ouvre le panneau sur la conversation avec l'expéditeur.
+        const friend = snapshotRef.current.friends.find((f) => f.id === message.fromId);
+        if (friend)
+          toast.custom((id) => (
+            <button
+              type="button"
+              className="w-full rounded-lg border bg-popover p-4 text-left text-sm text-popover-foreground shadow-lg hover:bg-accent sm:w-[356px]"
+              onClick={() => {
+                toast.dismiss(id);
+                setChatWith(message.fromId);
+                setOpenedOn(pathname);
+                setOpen(true);
+              }}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <MessageSquare className="size-4 text-primary" />
+                {t("friends.messageFrom", { name: friend.username })}
+              </span>
+              <span className="mt-1 line-clamp-3 block break-words text-muted-foreground">{message.body}</span>
+              <span className="mt-1 block text-xs text-primary">{t("friends.openChat")}</span>
+            </button>
+          ));
+        setSnapshot((current) => ({
+          ...current,
+          friends: current.friends.map((f) =>
+            f.id === message.fromId ? { ...f, unread: f.unread + 1 } : f,
+          ),
+        }));
       },
-      [t, userId],
+      [pathname, t, userId],
     ),
   );
 
@@ -176,7 +197,7 @@ export function FriendsPanel({ userId }: { userId: string }) {
   async function challenge(friend: Friend) {
     const response = await socket.emitWithAck("challenge:send", {
       userId: friend.id,
-      game,
+      format,
     });
     if (response.ok) setOutgoing(response.data);
     else toast.error(actionErrorMessage(response.error));
@@ -346,7 +367,7 @@ function ListView({
   onCancelChallenge,
 }: ListProps) {
   const t = useT();
-  const game = useGame();
+  const format = useFormat();
   const [username, setUsername] = useState("");
   const [pending, setPending] = useState(false);
   const now = useServerClock(0);
@@ -532,7 +553,7 @@ function ListView({
                       variant="outline"
                       onClick={() => onChallenge(friend)}
                       aria-label={t("friends.challenge", { name: friend.username })}
-                      title={game === "MTG_COMMANDER" ? t("friends.challengeCommanderTitle") : t("friends.challengeTitle")}
+                      title={format === "MTG_COMMANDER" ? t("friends.challengeCommanderTitle") : t("friends.challengeTitle")}
                     >
                       <Swords />
                     </Button>
@@ -800,7 +821,7 @@ function ChallengeCard({
         {t("friends.challenged", { name: challenge.fromName })}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {t(`games.${challenge.game ?? "YUGIOH"}`)} · {t("friends.challengeExpires", { time: formatCountdown(remaining) })}
+        {formatLabel(t, challenge.format ?? "YGO_STANDARD")} · {t("friends.challengeExpires", { time: formatCountdown(remaining) })}
       </p>
       <div className="mt-3 flex gap-2">
         <Button size="sm" className="flex-1" onClick={() => onRespond(true)}>

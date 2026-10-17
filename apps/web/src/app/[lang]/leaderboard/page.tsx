@@ -1,4 +1,4 @@
-import { PLACEMENT_MATCHES, TIERS, type TierName } from "@ygo/shared";
+import { type DuelFormatId, PLACEMENT_MATCHES, TIERS, type TierName } from "@ygo/shared";
 import { Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,11 +8,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentSeason, getPastSeasons, getSeasonStandings } from "@/lib/seasons";
 import { getT } from "@/i18n/server";
-import { getGame } from "@/lib/game-server";
+import { getGameAndFormat } from "@/lib/game-server";
+import { formatLabel } from "@/lib/format-label";
 import { getSession } from "@/lib/session";
-import { getLeaderboard, getRank, parsePage, parseTier } from "@/lib/stats";
+import { getFormatStats, getLeaderboard, parsePage, parseTier } from "@/lib/stats";
 import { cn } from "@/lib/utils";
-import { prisma } from "@ygo/db";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("nav.leaderboard") };
@@ -40,17 +40,19 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/[lan
 async function Leaderboard({ searchParams }: { searchParams: PageProps<"/[lang]/leaderboard">["searchParams"] }) {
   const params = await searchParams;
   const t = await getT();
-  // Commander se joue toujours en non classé : pas de classement pour Magic.
-  if ((await getGame()) === "MTG_COMMANDER") {
+  // Un classement par format ; Commander se joue toujours en non classé.
+  const { format } = await getGameAndFormat();
+  if (format === "MTG_COMMANDER") {
     return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("leaderboard.commanderNotice")}</p>;
   }
   const page = parsePage(params.page);
-  const [current, past] = await Promise.all([getCurrentSeason(), getPastSeasons()]);
+  const [current, past] = await Promise.all([getCurrentSeason(format), getPastSeasons(format)]);
   const requested = Number.parseInt(String(params.saison ?? ""), 10);
   const archived = past.some((s) => s.number === requested) ? requested : null;
 
   const seasons = (
     <nav aria-label={t("leaderboard.seasons")} className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="mr-1 font-medium">{formatLabel(t, format)}</span>
       <FilterLink href="/leaderboard" active={archived === null}>
         {t("leaderboard.currentSeason", { number: current.number })}
       </FilterLink>
@@ -66,13 +68,13 @@ async function Leaderboard({ searchParams }: { searchParams: PageProps<"/[lang]/
     return (
       <>
         {seasons}
-        <ArchivedSeason number={archived} page={page} />
+        <ArchivedSeason format={format} number={archived} page={page} />
       </>
     );
   }
 
   const tier = parseTier(params.tier);
-  const [{ rows, pages, total }, session] = await Promise.all([getLeaderboard(page, tier), getSession()]);
+  const [{ rows, pages, total }, session] = await Promise.all([getLeaderboard(format, page, tier), getSession()]);
 
   const href = (next: { tier?: TierName | null; page?: number }) => {
     const query = new URLSearchParams();
@@ -86,7 +88,7 @@ async function Leaderboard({ searchParams }: { searchParams: PageProps<"/[lang]/
   return (
     <>
       {seasons}
-      {session?.user.username && <MyPosition userId={session.user.id} username={session.user.username} />}
+      {session?.user.username && <MyPosition userId={session.user.id} username={session.user.username} format={format} />}
 
       <nav aria-label={t("leaderboard.filter")} className="flex flex-wrap gap-2">
         <FilterLink href={href({ tier: null })} active={tier === null}>
@@ -178,8 +180,8 @@ async function Leaderboard({ searchParams }: { searchParams: PageProps<"/[lang]/
   );
 }
 
-async function ArchivedSeason({ number, page }: { number: number; page: number }) {
-  const data = await getSeasonStandings(number, page);
+async function ArchivedSeason({ format, number, page }: { format: DuelFormatId; number: number; page: number }) {
+  const data = await getSeasonStandings(format, number, page);
   if (!data) return null;
   const t = await getT();
   const { season, rows, pages, total } = data;
@@ -273,10 +275,9 @@ function FilterLink({ href, active, children }: { href: string; active: boolean;
   );
 }
 
-async function MyPosition({ userId, username }: { userId: string; username: string }) {
-  const me = await prisma.user.findUnique({ where: { id: userId }, select: { rating: true, matchesPlayed: true } });
-  if (!me) return null;
-  const rank = await getRank(me);
+async function MyPosition({ userId, username, format }: { userId: string; username: string; format: DuelFormatId }) {
+  const me = await getFormatStats(userId, format);
+  const { rank } = me;
   const t = await getT();
   return (
     <Link

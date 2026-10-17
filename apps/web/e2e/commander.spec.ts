@@ -8,9 +8,12 @@ test("sélecteur de jeu : page Jouer, classement et accueil en Magic", async ({ 
   const { page } = viewer;
   try {
     await page.goto("/play");
-    await page.getByRole("combobox", { name: "Jeu" }).selectOption("MTG_COMMANDER");
-    // Rafraîchissement des données serveur de la page (premier rendu du serveur de dev parfois lent).
-    await expect(page.getByRole("button", { name: "3 joueurs", exact: true })).toBeVisible({ timeout: 45_000 });
+    // Choix refait tant qu'il n'a pas pris effet : au démarrage à froid du serveur de dev, la page peut ne pas
+    // encore être interactive (choix ignoré) et le rafraîchissement des données serveur est parfois lent.
+    await expect(async () => {
+      await page.getByRole("combobox", { name: "Jeu" }).selectOption("MAGIC");
+      await expect(page.getByRole("button", { name: "3 joueurs", exact: true })).toBeVisible({ timeout: 15_000 });
+    }).toPass({ timeout: 60_000 });
     await expect(page.getByText("Chercher une partie de Commander")).toBeVisible();
     await page.goto("/leaderboard");
     await expect(page.getByText("Magic : Commander se joue en non classé")).toBeVisible();
@@ -64,7 +67,7 @@ test("Commander à 3 : caméras croisées, compteurs, élimination, appel au jud
     await p2.getByRole("button", { name: "Appeler un judge" }).first().click();
     await expect(judge.page.getByText("Nouvel appel à un judge")).toBeVisible();
     await judge.page.goto("/judge");
-    await expect(judge.page.getByRole("listitem").filter({ hasText: "Magic : Commander" }).first()).toBeVisible();
+    await expect(judge.page.getByRole("listitem").filter({ hasText: "Magic Commander" }).first()).toBeVisible();
 
     // testeur2 annonce sa victoire ; les deux autres confirment.
     await p2.getByRole("button", { name: "Annoncer le résultat" }).click();

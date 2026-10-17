@@ -12,7 +12,7 @@ if (!email || !password) {
   process.exit(1);
 }
 const dispute = flags.includes("--dispute");
-const mode = flags.includes("--unranked") ? "UNRANKED" : "RANKED";
+const mode = flags.includes("--unranked") ? "YGO_STANDARD:UNRANKED" : "YGO_STANDARD:RANKED";
 const webUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const realtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000";
 

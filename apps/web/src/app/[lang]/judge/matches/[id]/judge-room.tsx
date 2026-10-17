@@ -1,6 +1,6 @@
 "use client";
 
-import { type AnyMatch, JUDGE_EXTENSIONS_MIN, type MatchOutcome, type PublicMatch, STARTING_LP } from "@ygo/shared";
+import { type AnyMatch, JUDGE_EXTENSIONS_MIN, type MatchOutcome, type PublicMatch, startingLpOf } from "@ygo/shared";
 import { Clock, Gavel, Loader2, Mic, MicOff, Timer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { MatchChat } from "@/components/match-chat";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n/client";
+import { formatLabel } from "@/lib/format-label";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 import { useSpectatorFeeds } from "@/lib/spectate";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
   }
 
   const canAct = isAdmin || mine;
-  const deadline = match.status === "IN_PROGRESS" ? (match.game === "YUGIOH" ? match.endsAt : null) : match.phaseDeadline;
+  const deadline = match.status === "IN_PROGRESS" ? (match.format !== "MTG_COMMANDER" ? match.endsAt : null) : match.phaseDeadline;
   const remaining = deadline ? new Date(deadline).getTime() - now : null;
 
   return (
@@ -85,7 +86,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
         </Link>
         <div>
           <p className="text-sm text-muted-foreground">
-            {t("judge.room.metaTitle")} · {t(`games.${match.game}`)} · {t(`match.phase.${match.status}`)}
+            {t("judge.room.metaTitle")} · {formatLabel(t, match.format)} · {t(`match.phase.${match.status}`)}
           </p>
           <h1 className="text-xl font-semibold">{match.players.map((p) => p.username).join(" vs ")}</h1>
         </div>
@@ -93,14 +94,14 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
           <div className="ml-auto flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-2xl tabular-nums">
             <Clock className="size-5" />
             {formatCountdown(remaining)}
-            {match.game === "YUGIOH" && match.extensionMs > 0 && <span className="text-sm text-primary">+{Math.round(match.extensionMs / 60_000)} min</span>}
+            {match.format !== "MTG_COMMANDER" && match.extensionMs > 0 && <span className="text-sm text-primary">+{Math.round(match.extensionMs / 60_000)} min</span>}
           </div>
         )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-          {match.game === "MTG_COMMANDER"
+          {match.format === "MTG_COMMANDER"
             ? match.players.map((player, seat) => (
                 <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null}>
                   <SeatSummary live={match.live} seat={seat} players={match.players} compact className="rounded-lg border px-3 py-2" />
@@ -116,7 +117,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
         </div>
       </div>
 
-      {match.game === "MTG_COMMANDER" ? (
+      {match.format === "MTG_COMMANDER" ? (
         <CommanderJudgeTools match={match} canAct={canAct} socket={socket} header={<CallButtons match={match} canAct={canAct} socket={socket} />} />
       ) : (
         <JudgeTools match={match} canAct={canAct} socket={socket} />
@@ -315,10 +316,10 @@ function JudgeTools({ match, canAct, socket }: { match: PublicMatch; canAct: boo
               variant="ghost"
               disabled={!editable}
               onClick={() => {
-                setLp([String(STARTING_LP), String(STARTING_LP)]);
+                setLp([String(startingLpOf(match.live)), String(startingLpOf(match.live))]);
               }}
             >
-              {t("judge.room.resetLp", { lp: STARTING_LP })}
+              {t("judge.room.resetLp", { lp: startingLpOf(match.live) })}
             </Button>
           </form>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type { DuelFormatId } from "@ygo/shared";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -7,28 +8,28 @@ import { Button } from "@/components/ui/button";
 import { RESET_SEASON_CONFIRMATION, WIPE_RANKED_CONFIRMATION } from "@/lib/site";
 import { type ActionResult, resetSeasonAction, wipeRankedAction } from "./actions";
 
-/** Fin de saison : confirmation par saisie d'une phrase, l'opération étant irréversible. */
-export function ResetSeason() {
+/** Fin de saison d'un format : confirmation par saisie d'une phrase, l'opération étant irréversible. */
+export function ResetSeason({ format }: { format: DuelFormatId }) {
   return (
     <PhraseConfirmed
       icon={<RotateCcw />}
       label="Terminer la saison et réinitialiser le classement"
       submitLabel="Terminer la saison"
       phrase={RESET_SEASON_CONFIRMATION}
-      action={resetSeasonAction}
+      action={(confirmation) => resetSeasonAction(format, confirmation)}
     />
   );
 }
 
-/** Effacement total du classement (matchs classés compris). */
-export function WipeRanked() {
+/** Effacement total du classement d'un format (matchs classés compris). */
+export function WipeRanked({ format }: { format: DuelFormatId }) {
   return (
     <PhraseConfirmed
       icon={<Trash2 />}
       label="Effacer complètement le classement"
       submitLabel="Tout effacer"
       phrase={WIPE_RANKED_CONFIRMATION}
-      action={wipeRankedAction}
+      action={(confirmation) => wipeRankedAction(format, confirmation)}
     />
   );
 }

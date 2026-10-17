@@ -9,6 +9,7 @@ import { JudgeVoices } from "@/components/judge-voice";
 import { MatchChat } from "@/components/match-chat";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
+import { formatLabel } from "@/lib/format-label";
 import { useLocalMedia } from "@/lib/media";
 import { usePeerConnection } from "@/lib/peer";
 import { actionErrorMessage, formatCountdown, type RealtimeSocket, useSocket } from "@/lib/realtime";
@@ -111,7 +112,7 @@ export function CommanderRoom({ match, userId, act, pending, now, equalCameras }
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            {t("games.MTG_COMMANDER")} · {t("commander.players", { count })} · {t("watch.unranked")}
+            {formatLabel(t, "MTG_COMMANDER")} · {t("commander.players", { count })} · {t("watch.unranked")}
             {uplink.spectators > 0 && (
               <span className="flex items-center gap-1 text-primary" title={t("match.spectatorsTitle")}>
                 <Eye className="size-3.5" /> {t("match.spectators", { count: uplink.spectators })}

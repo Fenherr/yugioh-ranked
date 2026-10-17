@@ -20,6 +20,9 @@ export const de: Messages = {
     validate: "Bestätigen",
   },
   nav: {
+    menu: "Menü",
+    banlist: "Banlist",
+    glossary: "Glossar",
     play: "Spielen",
     leaderboard: "Rangliste",
     live: "Live",
@@ -48,7 +51,7 @@ export const de: Messages = {
   home: {
     mtg: {
       title: "Deine echten Magic-Partien, <accent>aus der Ferne</accent>.",
-      subtitle: "Commander mit 2, 3 oder 4 Spielern, mit deinen eigenen Decks, per Webcam. Eine Partie, ohne Uhr.",
+      subtitle: "Standard und Pauper als gewertete Duelle, Commander mit 2, 3 oder 4 Spielern: mit deinen eigenen Decks, per Webcam.",
       features: {
         pods: {
           title: "2, 3 oder 4 Spieler",
@@ -62,9 +65,9 @@ export const de: Messages = {
           title: "Leben, Gift, Kommandeur",
           text: "Jeder führt seine eigenen Zähler, alle sehen sie live: 21 Schaden von einem Kommandeur oder 10 Giftmarken lassen dich verlieren.",
         },
-        noClock: {
-          title: "Ohne Uhr",
-          text: "Eine einzige Partie, so lange sie dauert. Wer zuletzt übrig bleibt, gewinnt.",
+        ranked: {
+          title: "Gewertetes Standard und Pauper",
+          text: "Bo3 in 50 Minuten, eine Wertung und eine Rangliste pro Format.",
         },
       },
     },
@@ -508,6 +511,7 @@ export const de: Messages = {
     placement: "In der Platzierung ({played}/{total} Matches)",
   },
   profile: {
+    formats: "Formate",
     commanderText: "Beendete Commander-Partien (nie gewertet).",
     private: {
       title: "Privates Profil",
@@ -640,6 +644,7 @@ export const de: Messages = {
     },
   },
   friends: {
+    openChat: "Klicken, um die Unterhaltung zu öffnen",
     challengeCommanderTitle: "Zu Commander herausfordern (2 Spieler)",
     title: "Freunde",
     buttonBadge: p({ one: "Freunde ({count} neu)", other: "Freunde ({count} neu)" }),
@@ -748,7 +753,7 @@ export const de: Messages = {
   games: {
     choose: "Spiel",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic: Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "Gutes Spiel!",
@@ -798,5 +803,82 @@ export const de: Messages = {
     notRanked: "Commander-Partie: nie gewertet, keine Wertung geändert.",
     standings: "Platzierung der Partie",
     judgeCountersOf: "Zähler von {name}",
+  },
+  formats: {
+    choose: "Format",
+    YGO_STANDARD: "Standard",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Standard",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Offizielles Advanced-Format: aktuelle TCG-Liste verbotener und limitierter Karten, 8.000 LP.",
+    YGO_GENESYS: "Offizielles Punkteformat: keine Verbotsliste, aber höchstens 100 Punkte pro Deck; Link- und Pendelmonster sind nicht erlaubt. 8.000 LP.",
+    YGO_EDISON: "Retro-Format: Karten bis „The Shining Darkness“, TCG-Liste vom März 2010 und die damaligen Regeln. 8.000 LP.",
+    MTG_STANDARD: "Aktuelle Erweiterungen (Rotation), Decks mit mindestens 60 Karten, höchstens 4 Exemplare einer Karte. 20 Lebenspunkte.",
+    MTG_PAUPER: "Nur Karten, die als Common gedruckt wurden, Decks mit mindestens 60 Karten. 20 Lebenspunkte.",
+    MTG_COMMANDER: "Deck aus 100 Einzelkarten, angeführt von einem legendären Kommandeur. 20 Lebenspunkte zu zweit, 40 zu dritt oder viert.",
+  },
+  banlist: {
+    tabs: {
+      label: "Abschnitte der Banlist",
+      changes: "Letzte Änderungen",
+      FORBIDDEN: "Verboten",
+      LIMITED: "Limitiert",
+      SEMI_LIMITED: "Semi-limitiert",
+      BANNED: "Gebannt",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Punkte",
+    },
+    noChanges: "Keine Änderungen beim letzten bekannten Update.",
+    freed: "Wieder unlimitiert",
+    was: {
+      FORBIDDEN: "war verboten",
+      LIMITED: "war limitiert",
+      SEMI_LIMITED: "war semi-limitiert",
+    },
+    new: "Neu",
+    newHint: "Beim letzten Update hinzugefügt oder geändert",
+    title: "Banlist",
+    intro: "Verbotene und limitierte Karten jedes Formats, aus den offiziellen Quellen übernommen und automatisch aktualisiert.",
+    formats: "Formate",
+    details: {
+      YGO_STANDARD: "Verboten: kein Exemplar. Limitiert: 1 Exemplar. Semi-limitiert: 2 Exemplare (Main-, Extra- und Side Deck zusammen).",
+      YGO_GENESYS: "Jede Karte hat Punktkosten; Main-, Extra- und Side Deck zusammen dürfen {cap} Punkte nicht überschreiten. Karten, die nicht auf der Liste stehen, kosten nichts. Link- und Pendelmonster sind nicht erlaubt.",
+      YGO_EDISON: "Liste vom 1. März 2010: Der erste Spieler zieht in seinem ersten Zug, nur eine Spielfeldzauberkarte gleichzeitig, keine späteren Mechaniken wie Xyz, Link oder Pendel.",
+      MTG_STANDARD: "Im Standard verbotene Karten (die legalen Erweiterungen rotieren jedes Jahr).",
+      MTG_PAUPER: "Im Pauper verbotene Karten (zusätzlich zur Regel: nur Commons).",
+      MTG_COMMANDER: "Im Commander verbotene Karten und die Liste der „Game Changers“ (Karten, die bei der Einstufung der Deckstärke zählen).",
+    },
+    frozen: "Festgeschriebene Liste (März 2010): Sie ändert sich nicht mehr.",
+    updated: "Aktualisiert: {date}",
+    unavailable: "Die Banlist ist vorübergehend nicht verfügbar (Quelle nicht erreichbar). Versuche es in ein paar Minuten erneut.",
+    search: "Karte suchen",
+    count: p({ one: "{count} Karte", other: "{count} Karten" }),
+    none: "Keine Karten.",
+    points: "{points} Pkt.",
+    status: {
+      FORBIDDEN: "Verboten",
+      LIMITED: "Limitiert (1 Exemplar)",
+      SEMI_LIMITED: "Semi-limitiert (2 Exemplare)",
+      BANNED: "Verboten",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Karten mit Punkten",
+    },
+  },
+  glossary: {
+    title: "Magic-Glossar",
+    intro: "Schlüsselwörter und Begriffe von Magic: The Gathering, mit dem französischen Kartenbegriff.",
+    search: "Schlüsselwort suchen",
+    englishNote: "Definitionen auf Englisch.",
+    categories: {
+      EVERGREEN: "Dauerhafte Fähigkeiten",
+      ACTIONS: "Schlüsselwortaktionen",
+      MECHANICS: "Häufige Mechaniken",
+      CONCEPTS: "Spielbegriffe",
+      COMMANDER: "Commander",
+    },
   },
 };

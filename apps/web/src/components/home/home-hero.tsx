@@ -15,11 +15,11 @@ const FEATURES = {
     { icon: Heart, key: "lp" },
     { icon: Timer, key: "bo3" },
   ],
-  MTG_COMMANDER: [
+  MAGIC: [
     { icon: Users, key: "pods" },
     { icon: Video, key: "webcam" },
     { icon: Heart, key: "counters" },
-    { icon: Timer, key: "noClock" },
+    { icon: Trophy, key: "ranked" },
   ],
 } as const;
 
@@ -27,7 +27,7 @@ const FEATURES = {
 export function HomeHero() {
   const t = useT();
   const game = useGame();
-  const mtg = game === "MTG_COMMANDER";
+  const mtg = game === "MAGIC";
   return (
     <section className="flex flex-col items-center gap-6 text-center">
       <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">
@@ -49,8 +49,8 @@ export function HomeFeatures() {
   const game = useGame();
   return (
     <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {game === "MTG_COMMANDER"
-        ? FEATURES.MTG_COMMANDER.map(({ icon: Icon, key }) => (
+      {game === "MAGIC"
+        ? FEATURES.MAGIC.map(({ icon: Icon, key }) => (
             <div key={key} className="rounded-xl border bg-card p-5">
               <Icon className="mb-3 size-6 text-primary" />
               <h2 className="mb-1 font-semibold">{t(`home.mtg.features.${key}.title`)}</h2>

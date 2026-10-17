@@ -5,17 +5,17 @@ import { connection } from "next/server";
 
 const ACTIVE = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"] as const;
 
-const playerSelect = { select: { id: true, username: true, displayUsername: true, rating: true } } as const;
+const playerSelect = { select: { id: true, username: true, displayUsername: true } } as const;
 
-export type AdminPlayer = { id: string; username: string | null; displayUsername: string | null; rating: number };
+export type AdminPlayer = { id: string; username: string | null; displayUsername: string | null };
 
 export const playerName = (p: AdminPlayer) => p.displayUsername ?? p.username ?? "?";
 
 const seatsInclude = { orderBy: { seat: "asc" }, select: { seat: true, user: playerSelect } } as const;
 
 /** « A vs B » (Yu-Gi-Oh!) ou « A · B · C » (Commander), dans l'ordre des sièges. */
-export const matchPlayersLabel = (match: { game: string; seats: { user: AdminPlayer }[] }) =>
-  match.seats.map((s) => playerName(s.user)).join(match.game === "MTG_COMMANDER" ? " · " : " vs ");
+export const matchPlayersLabel = (match: { format: string; seats: { user: AdminPlayer }[] }) =>
+  match.seats.map((s) => playerName(s.user)).join(match.format === "MTG_COMMANDER" ? " · " : " vs ");
 
 export async function getAdminOverview() {
   await connection();
@@ -60,8 +60,8 @@ export async function getMatchForAdmin(id: string) {
   });
   return {
     ...match,
-    live: match.game === "YUGIOH" ? ((match.live as LiveState | null) ?? null) : null,
-    commanderLive: match.game === "MTG_COMMANDER" ? ((match.live as CommanderLive | null) ?? null) : null,
+    live: match.format !== "MTG_COMMANDER" ? ((match.live as LiveState | null) ?? null) : null,
+    commanderLive: match.format === "MTG_COMMANDER" ? ((match.live as CommanderLive | null) ?? null) : null,
     authors: Object.fromEntries(authors.map((a) => [a.id, { name: a.displayUsername ?? a.username ?? "?", admin: a.role === "admin" }])),
   };
 }
@@ -90,8 +90,7 @@ export async function searchPlayers(query: string) {
       banned: true,
       banReason: true,
       banExpires: true,
-      rating: true,
-      matchesPlayed: true,
+      ratings: { orderBy: { matchesPlayed: "desc" }, select: { format: true, rating: true, matchesPlayed: true } },
       image: true,
       createdAt: true,
     },

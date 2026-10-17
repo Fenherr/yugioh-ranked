@@ -8,7 +8,7 @@
     "start": "dotenv -e ../../.env -- next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:unit": "dotenv -e ../../.env -- tsx --conditions=react-server --test src/i18n/messages.test.ts src/lib/seasons.test.ts src/lib/password.test.ts",
+    "test:unit": "dotenv -e ../../.env -- tsx --conditions=react-server --test src/i18n/messages.test.ts src/lib/seasons.test.ts src/lib/password.test.ts src/lib/banlist-parse.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

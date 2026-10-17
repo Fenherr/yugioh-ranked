@@ -1,6 +1,6 @@
 "use client";
 
-import { COMMANDER_PLAYER_COUNTS, commanderQueueSize, type GameKind, type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
+import { COMMANDER_PLAYER_COUNTS, commanderQueueSize, type FormatId, parseQueueMode, type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
 import { Handshake, Loader2, Swords, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 
-export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
+/** Recherche d'un match dans le format choisi (classé / non classé, ou Commander à 2, 3 ou 4 joueurs). */
+export function QueuePanel({ format = "YGO_STANDARD" }: { format?: FormatId }) {
   const t = useT();
   const router = useRouter();
   const { socket, connected } = useSocket();
@@ -96,7 +97,7 @@ export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
         <Loader2 className="size-8 animate-spin text-primary" />
         <div>
           <p className="font-medium">
-            {status.mode === "RANKED" ? t("play.searchingRanked") : t("play.searchingUnranked")}
+            {parseQueueMode(status.mode).ranked ? t("play.searchingRanked") : t("play.searchingUnranked")}
           </p>
           <p className="text-sm text-muted-foreground">
             {formatCountdown(waited)} · {t("play.window", { window: ratingWindow(waited) })}
@@ -109,7 +110,7 @@ export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
     );
   }
 
-  if (game === "MTG_COMMANDER") {
+  if (format === "MTG_COMMANDER") {
     return (
       <div className="flex flex-col gap-2">
         <div className="grid gap-2 sm:grid-cols-3">
@@ -118,7 +119,7 @@ export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
               key={count}
               size="lg"
               variant={count === 4 ? "default" : "outline"}
-              onClick={() => join(`COMMANDER_${count}` as QueueMode)}
+              onClick={() => join(`MTG_COMMANDER:${count}`)}
               disabled={!connected || pending}
             >
               <Users /> {t("commander.players", { count })}
@@ -133,10 +134,10 @@ export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="grid gap-2 sm:grid-cols-2">
-        <Button size="lg" onClick={() => join("RANKED")} disabled={!connected || pending}>
+        <Button size="lg" onClick={() => join(`${format}:RANKED` as QueueMode)} disabled={!connected || pending}>
           <Swords /> {t("match.ranked")}
         </Button>
-        <Button size="lg" variant="outline" onClick={() => join("UNRANKED")} disabled={!connected || pending}>
+        <Button size="lg" variant="outline" onClick={() => join(`${format}:UNRANKED` as QueueMode)} disabled={!connected || pending}>
           <Handshake /> {t("match.unranked")}
         </Button>
       </div>

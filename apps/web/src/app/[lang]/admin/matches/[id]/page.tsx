@@ -53,11 +53,11 @@ async function MatchDetail({ params }: { params: Props["params"] }) {
           ← Retour
         </Link>
         <h2 className="text-lg font-semibold">{matchPlayersLabel(match)}</h2>
-        {match.game === "MTG_COMMANDER" && <span className="rounded-full border px-2 py-0.5 text-xs">Commander · {match.playerCount} joueurs</span>}
+        {match.format === "MTG_COMMANDER" && <span className="rounded-full border px-2 py-0.5 text-xs">Commander · {match.playerCount} joueurs</span>}
         <span className="rounded-full border px-2 py-0.5 text-xs">{STATUS_LABELS[match.status]}</span>
       </div>
 
-      {match.game === "MTG_COMMANDER" ? (
+      {match.format === "MTG_COMMANDER" ? (
         <CommanderCards match={match} />
       ) : (
       <div className="grid gap-4 md:grid-cols-2">
@@ -314,7 +314,7 @@ function describe(type: string, payload: unknown, match: AdminMatch): string {
   const seatName = (seat: number | undefined) => (seat === undefined ? "?" : playerName(match.seats[seat]?.user ?? match.player1));
   const winnerName = (id: string | null | undefined) =>
     id ? playerName(match.seats.find((s) => s.user.id === id)?.user ?? match.player1) : null;
-  if (match.game === "MTG_COMMANDER") {
+  if (match.format === "MTG_COMMANDER") {
     const command = data.command as { type?: string; amount?: number; from?: number } | undefined;
     const state = `→ ${seatName(data.seat)} : ${data.life ?? "?"} PV, poison ${data.poison ?? "?"}`;
     switch (type) {

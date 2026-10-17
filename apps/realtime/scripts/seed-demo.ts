@@ -88,6 +88,7 @@ async function seed() {
         endsAt: new Date(at.getTime() + 50 * 60_000),
         finishedAt: new Date(at.getTime() + 35 * 60_000),
         createdAt: at,
+        seats: { create: [{ seat: 0, userId: a.id, ready: true }, { seat: 1, userId: b.id, ready: true }] },
         ratingChanges: {
           create: [
             { userId: a.id, ratingBefore: a.rating.rating, ratingAfter: newA.rating, devBefore: a.rating.deviation, devAfter: newA.deviation, createdAt: at },
@@ -110,17 +111,20 @@ async function seed() {
   }
 
   for (const p of players) {
-    await prisma.user.update({
-      where: { id: p.id },
-      data: {
-        rating: p.rating.rating,
-        ratingDeviation: p.rating.deviation,
-        volatility: p.rating.volatility,
-        matchesPlayed: p.played,
-        wins: p.wins,
-        losses: p.losses,
-        lastMatchAt: p.lastMatchAt,
-      },
+    // Cotes de Yu-Gi-Oh! Standard (format des matchs de démonstration).
+    const rating = {
+      rating: p.rating.rating,
+      ratingDeviation: p.rating.deviation,
+      volatility: p.rating.volatility,
+      matchesPlayed: p.played,
+      wins: p.wins,
+      losses: p.losses,
+      lastMatchAt: p.lastMatchAt,
+    };
+    await prisma.playerRating.upsert({
+      where: { userId_format: { userId: p.id, format: "YGO_STANDARD" } },
+      create: { userId: p.id, format: "YGO_STANDARD", ...rating },
+      update: rating,
     });
   }
   console.info(`🌱 ${players.length} joueurs et ${MATCH_COUNT} matchs de démonstration créés.`);

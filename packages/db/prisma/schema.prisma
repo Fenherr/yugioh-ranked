@@ -31,15 +31,8 @@ model User {
   banReason       String?
   banExpires      DateTime?
 
-  // Classement Glicko-2
-  rating          Float     @default(1500)
-  ratingDeviation Float     @default(350)
-  volatility      Float     @default(0.06)
-  matchesPlayed   Int       @default(0)
-  wins            Int       @default(0)
-  losses          Int       @default(0)
-  lastMatchAt     DateTime?
-  queueBanUntil   DateTime? // cooldown après des ready checks ratés
+  // Classement : une cote par format (voir PlayerRating)
+  queueBanUntil   DateTime? // cooldown après des ready checks ratés (tous formats)
   allowSpectators Boolean   @default(true) // accepte que ses matchs soient regardés en direct
   usernameChangedAt DateTime? // dernier changement de pseudo (limité à un par période)
   profilePrivate  Boolean   @default(false) // statistiques et historique visibles du joueur, de ses amis et des admins seulement
@@ -60,10 +53,10 @@ model User {
   seasonStandings        SeasonStanding[]
   avatar                 Avatar?
   matchSeats             MatchSeat[]
+  ratings                PlayerRating[]
   // Judges : jeux pour lesquels ils reçoivent les appels (vide = tous)
   judgeGames             GameKind[] @default([])
 
-  @@index([rating])
   @@map("user")
 }
 
@@ -129,7 +122,35 @@ enum MatchStatus {
 
 enum GameKind {
   YUGIOH
+  MAGIC
+}
+
+// Format d'un match (voir @ygo/shared/formats) : Bo3 1 contre 1 classable, ou Commander à 2-4 joueurs.
+enum MatchFormat {
+  YGO_STANDARD
+  YGO_GENESYS
+  YGO_EDISON
+  MTG_STANDARD
+  MTG_PAUPER
   MTG_COMMANDER
+}
+
+// Classement Glicko-2 d'un joueur dans un format (créé à sa première partie classée du format).
+model PlayerRating {
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  format          MatchFormat
+  rating          Float       @default(1500)
+  ratingDeviation Float       @default(350)
+  volatility      Float       @default(0.06)
+  matchesPlayed   Int         @default(0)
+  wins            Int         @default(0)
+  losses          Int         @default(0)
+  lastMatchAt     DateTime?
+
+  @@id([userId, format])
+  @@index([format, rating])
+  @@map("player_rating")
 }
 
 enum MatchOutcome {
@@ -147,6 +168,7 @@ enum CancelReason {
 model Match {
   id            String        @id @default(cuid())
   game          GameKind      @default(YUGIOH)
+  format        MatchFormat   @default(YGO_STANDARD)
   playerCount   Int           @default(2) // Commander : 2 à 4 joueurs (voir MatchSeat)
   player1Id     String
   player2Id     String
@@ -186,6 +208,7 @@ model Match {
   seats         MatchSeat[]
 
   @@index([game, status])
+  @@index([format, status])
   @@index([player1Id, createdAt])
   @@index([player2Id, createdAt])
   @@index([status])
@@ -319,21 +342,38 @@ model DirectMessage {
 
 // ─── Saisons ───────────────────────────────────────────────────────────
 
-// Une saison en cours (endedAt null). Terminer une saison archive le classement et remet les cotes à zéro.
+// Dernière version connue de la banlist de chaque format (Edison, figée, exceptée) : sert à repérer les cartes
+// ajoutées ou changées de statut à la dernière mise à jour (pastille « New »), jusqu'à la mise à jour suivante.
+model BanlistSnapshot {
+  format    MatchFormat @id
+  /// Statut de chaque carte : { "nom": "FORBIDDEN" | "POINTS:3" | … }.
+  entries   Json
+  /// Cartes nouvelles ou changées lors de la dernière mise à jour.
+  fresh     String[]
+  updatedAt DateTime    @updatedAt
+
+  @@map("banlist_snapshot")
+}
+
+// Saisons, par format : une en cours (endedAt null). Terminer une saison archive le classement du format
+// et remet ses cotes à zéro.
 model Season {
-  number    Int              @id
+  format    MatchFormat      @default(YGO_STANDARD)
+  number    Int
   startedAt DateTime         @default(now())
   endedAt   DateTime?
   standings SeasonStanding[]
 
+  @@id([format, number])
   @@map("season")
 }
 
 // Classement final d'une saison terminée (joueurs classés uniquement).
 model SeasonStanding {
   id            String @id @default(cuid())
+  format        MatchFormat @default(YGO_STANDARD)
   seasonNumber  Int
-  season        Season @relation(fields: [seasonNumber], references: [number], onDelete: Cascade)
+  season        Season @relation(fields: [format, seasonNumber], references: [format, number], onDelete: Cascade)
   userId        String
   user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   rank          Int
@@ -342,8 +382,8 @@ model SeasonStanding {
   wins          Int
   losses        Int
 
-  @@unique([seasonNumber, userId])
-  @@index([seasonNumber, rank])
+  @@unique([format, seasonNumber, userId])
+  @@index([format, seasonNumber, rank])
   @@index([userId])
   @@map("season_standing")
 }

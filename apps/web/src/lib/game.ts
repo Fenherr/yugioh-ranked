@@ -1,37 +1,57 @@
 "use client";
 
-import type { GameKind } from "@ygo/shared";
+import { type FormatId, GAME_FORMATS, type GameKind } from "@ygo/shared";
 import { useRouter } from "next/navigation";
 import { useCallback, useSyncExternalStore } from "react";
-import { DEFAULT_GAME, GAME_COOKIE, parseGame } from "./game-common";
+import { DEFAULT_GAME, FORMAT_COOKIE, GAME_COOKIE, parseFormat, parseGame } from "./game-common";
 
 const listeners = new Set<() => void>();
 
-function readCookie() {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${GAME_COOKIE}=([^;]*)`));
-  return parseGame(match?.[1]);
+function readCookie(name: string) {
+  return document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))?.[1];
+}
+const writeCookie = (name: string, value: string) => {
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
+};
+
+const subscribe = (onChange: () => void) => {
+  listeners.add(onChange);
+  return () => listeners.delete(onChange);
+};
+
+export function useGame(): GameKind {
+  return useSyncExternalStore(subscribe, () => parseGame(readCookie(GAME_COOKIE)), () => DEFAULT_GAME);
 }
 
-export function useGame() {
+export function useFormat(): FormatId {
   return useSyncExternalStore(
-    (onChange) => {
-      listeners.add(onChange);
-      return () => listeners.delete(onChange);
-    },
-    readCookie,
-    () => DEFAULT_GAME,
+    subscribe,
+    () => parseFormat(readCookie(FORMAT_COOKIE), parseGame(readCookie(GAME_COOKIE))),
+    () => GAME_FORMATS[DEFAULT_GAME][0],
   );
 }
 
-/** Change le jeu choisi : cookie d'un an, puis rafraîchissement des données serveur de la page. */
-export function useSetGame() {
+/** Change de jeu (le format repasse à celui par défaut du jeu) ou de format, puis rafraîchit les données serveur. */
+export function useSelectGame() {
   const router = useRouter();
-  return useCallback(
+  const notify = useCallback(() => {
+    listeners.forEach((listener) => listener());
+    router.refresh();
+  }, [router]);
+  const setGame = useCallback(
     (game: GameKind) => {
-      document.cookie = `${GAME_COOKIE}=${game}; path=/; max-age=31536000; samesite=lax`;
-      listeners.forEach((listener) => listener());
-      router.refresh();
+      writeCookie(GAME_COOKIE, game);
+      writeCookie(FORMAT_COOKIE, GAME_FORMATS[game][0]);
+      notify();
     },
-    [router],
+    [notify],
   );
+  const setFormat = useCallback(
+    (format: FormatId) => {
+      writeCookie(FORMAT_COOKIE, format);
+      notify();
+    },
+    [notify],
+  );
+  return { setGame, setFormat };
 }

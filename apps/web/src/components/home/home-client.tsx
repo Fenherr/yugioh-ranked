@@ -103,7 +103,7 @@ function Carousel() {
                 <span className="text-xs text-muted-foreground">{match.ranked ? t("watch.ranked") : t("watch.unranked")}</span>
               </div>
 
-              {match.game === "MTG_COMMANDER" ? (
+              {match.format === "MTG_COMMANDER" ? (
                 <ul className="grid grid-cols-2 gap-2 text-sm">
                   {match.players.map((player, seat) => (
                     <li key={player.username} className="flex items-baseline justify-between gap-2 rounded-md border px-2 py-1">
@@ -123,7 +123,7 @@ function Carousel() {
               )}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className={cn("flex items-center gap-1.5", match.game === "MTG_COMMANDER" && "hidden")} title={t("watch.averageTitle")}>
+                <span className={cn("flex items-center gap-1.5", match.format === "MTG_COMMANDER" && "hidden")} title={t("watch.averageTitle")}>
                   <TierBadge tier={tierFor(match.averageRating, PLACEMENT_MATCHES)} />
                   <span aria-label={t("watch.average", { rating: match.averageRating })} className="tabular-nums">
                     {match.averageRating}

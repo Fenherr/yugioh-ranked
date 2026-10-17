@@ -7,7 +7,8 @@ config({ path: "../../.env", quiet: true });
  * Durées raccourcies de l'instance « chronos » (en ms) : ready check, chrono du match,
  * saisie du résultat, confirmation. Les scénarios de chronos.spec.ts en dépendent.
  */
-export const E2E_TIMINGS = { readyCheck: 8_000, match: 15_000, resultEntry: 8_000, confirmation: 8_000 };
+// readyCheck : la salle de match doit avoir le temps de s'afficher (compilation à froid de l'instance de dev).
+export const E2E_TIMINGS = { readyCheck: 20_000, match: 15_000, resultEntry: 8_000, confirmation: 8_000 };
 
 const E2E_WEB = "http://localhost:3100";
 
@@ -34,10 +35,10 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: PROD_URL
-    ? [{ name: "prod", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|account|language|home|commander)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
+    ? [{ name: "prod", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|account|language|home|commander|formats)\.spec\.ts/, use: { baseURL: PROD_URL, ignoreHTTPSErrors: true } }]
     : [
     // Durées réelles, sur le serveur de dev.
-    { name: "duel", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|seasons|account|language|home|commander)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
+    { name: "duel", testMatch: /(duel|profile|admin|judge|spectator|legal|friends|seasons|account|language|home|commander|formats)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
     // Durées courtes, sur une instance dédiée (ports 3100 / 4100, clés Redis séparées).
     { name: "chronos", testMatch: /chronos\.spec\.ts/, use: { baseURL: E2E_WEB } },
   ],

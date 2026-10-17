@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@ygo/db";
 import type { AnyMatch, ClientToServerEvents, CommanderMatch, JudgeCallSummary, PublicMatch, QueueMode, ServerToClientEvents } from "@ygo/shared";
-import { MAX_SPECTATORS } from "@ygo/shared";
+import { type FormatId, MAX_SPECTATORS } from "@ygo/shared";
 import { io as connectClient, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRealtimeServer } from "../src/app.ts";
@@ -66,8 +66,9 @@ async function createPlayer(overrides: { rating?: number; username?: string | nu
       email: `${tag}@example.test`,
       emailVerified: true,
       username: overrides.username === undefined ? `t${tag}` : overrides.username,
-      rating: overrides.rating ?? 1500,
       role: overrides.role ?? "user",
+      // Cote de départ en Yu-Gi-Oh! Standard (format des files classées de ces tests).
+      ...(overrides.rating !== undefined && { ratings: { create: { format: "YGO_STANDARD", rating: overrides.rating } } }),
     },
   });
   createdUserIds.push(id);
@@ -99,7 +100,7 @@ function waitForState<M extends AnyMatch = PublicMatch>(client: Client, predicat
 }
 
 /** Deux joueurs entrent en file, sont appariés et rejoignent la salle du match. */
-async function matchTwoPlayers(ratings: [number, number] = [1500, 1500], mode: QueueMode = "RANKED") {
+async function matchTwoPlayers(ratings: [number, number] = [1500, 1500], mode: QueueMode = "YGO_STANDARD:RANKED") {
   const ids = [await createPlayer({ rating: ratings[0] }), await createPlayer({ rating: ratings[1] })];
   const [a, b] = await Promise.all(ids.map(connect));
   const found = Promise.all(
@@ -125,8 +126,12 @@ async function readyBoth(matchId: string, p1: Client, p2: Client) {
   return started;
 }
 
-const ratingOf = async (id: string) =>
-  (await prisma.user.findUniqueOrThrow({ where: { id }, select: { rating: true, wins: true, losses: true, matchesPlayed: true } }));
+/** Cote et statistiques d'un joueur dans un format (valeurs de départ s'il n'y a pas encore joué). */
+const ratingOf = async (id: string, format: FormatId = "YGO_STANDARD") =>
+  (await prisma.playerRating.findUnique({
+    where: { userId_format: { userId: id, format } },
+    select: { rating: true, wins: true, losses: true, matchesPlayed: true },
+  })) ?? { rating: 1500, wins: 0, losses: 0, matchesPlayed: 0 };
 
 describe("flux complet d'un match", () => {
   it("connexion refusée sans session", async () => {
@@ -144,7 +149,7 @@ describe("flux complet d'un match", () => {
     expect(started.endsAt).not.toBeNull();
 
     // Un joueur en match ne peut pas retourner en file.
-    expect(await p1.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "IN_MATCH" });
+    expect(await p1.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" })).toMatchObject({ ok: false, error: "IN_MATCH" });
 
     const awaiting = waitForState(p2, (m) => m.status === "AWAITING_CONFIRMATION");
     expect(
@@ -169,7 +174,7 @@ describe("flux complet d'un match", () => {
   });
 
   it("non classé : match complet sans aucune cote ni statistique modifiée", async () => {
-    const { matchId, p1, p2, p1Id, p2Id, match } = await matchTwoPlayers([1500, 1500], "UNRANKED");
+    const { matchId, p1, p2, p1Id, p2Id, match } = await matchTwoPlayers([1500, 1500], "YGO_STANDARD:UNRANKED");
     expect(match.ranked).toBe(false);
     await readyBoth(matchId, p1, p2);
     await p1.emitWithAck("match:declare", { matchId, claim: "WIN", score: "2-0", diceWinnerId: p1Id });
@@ -187,12 +192,12 @@ describe("flux complet d'un match", () => {
     const [ranked, unranked] = await Promise.all([connect(rankedId), connect(unrankedId)]);
     let found = false;
     ranked.once("match:found", () => (found = true));
-    await ranked.emitWithAck("queue:join", { mode: "RANKED" });
-    await unranked.emitWithAck("queue:join", { mode: "UNRANKED" });
+    await ranked.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
+    await unranked.emitWithAck("queue:join", { mode: "YGO_STANDARD:UNRANKED" });
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(found).toBe(false);
     // Changer de file retire de l'autre.
-    expect(await ranked.emitWithAck("queue:join", { mode: "UNRANKED" })).toMatchObject({ ok: true });
+    expect(await ranked.emitWithAck("queue:join", { mode: "YGO_STANDARD:UNRANKED" })).toMatchObject({ ok: true });
     const matchId = await new Promise<string>((resolve) => ranked.once("match:found", ({ matchId }) => resolve(matchId)));
     const joined = await ranked.emitWithAck("match:join", { matchId });
     expect(joined.ok && joined.data.ranked).toBe(false);
@@ -271,12 +276,12 @@ describe("flux complet d'un match", () => {
 
   it("refuse la file sans pseudo et pendant un blocage anti-abus", async () => {
     const noName = await connect(await createPlayer({ username: null }));
-    expect(await noName.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "PROFILE_INCOMPLETE" });
+    expect(await noName.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" })).toMatchObject({ ok: false, error: "PROFILE_INCOMPLETE" });
 
     const bannedId = await createPlayer();
     await prisma.user.update({ where: { id: bannedId }, data: { queueBanUntil: new Date(Date.now() + 60_000) } });
     const banned = await connect(bannedId);
-    expect(await banned.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "QUEUE_COOLDOWN" });
+    expect(await banned.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" })).toMatchObject({ ok: false, error: "QUEUE_COOLDOWN" });
   });
 
   it("n'apparie pas deux cotes trop éloignées", async () => {
@@ -284,8 +289,8 @@ describe("flux complet d'un match", () => {
     const [a, b] = await Promise.all([connect(low), connect(high)]);
     let found = false;
     a.once("match:found", () => (found = true));
-    await a.emitWithAck("queue:join", { mode: "RANKED" });
-    await b.emitWithAck("queue:join", { mode: "RANKED" });
+    await a.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
+    await b.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(found).toBe(false);
     expect(await a.emitWithAck("queue:leave")).toEqual({ ok: true, data: { inQueue: false } });
@@ -348,8 +353,8 @@ describe("en jeu : PV, manches, présence et WebRTC", () => {
     const ids = [await createPlayer(), await createPlayer()];
     const [a, b] = await Promise.all(ids.map(connect));
     const found = new Promise<string>((resolve) => a.once("match:found", ({ matchId }) => resolve(matchId)));
-    await a.emitWithAck("queue:join", { mode: "RANKED" });
-    await b.emitWithAck("queue:join", { mode: "RANKED" });
+    await a.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
+    await b.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
     const matchId = await found;
 
     const aSeesB = new Promise((resolve) => a.on("rtc:peer", (p) => p.userId === ids[1] && p.present && resolve(p)));
@@ -437,7 +442,7 @@ describe("API interne d'administration", () => {
   it("déconnecte un joueur suspendu et le retire de la file", async () => {
     const userId = await createPlayer();
     const client = await connect(userId);
-    await client.emitWithAck("queue:join", { mode: "RANKED" });
+    await client.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" });
     const disconnected = new Promise((resolve) => client.once("disconnect", resolve));
     expect((await call(`/internal/users/${userId}/disconnect`)).status).toBe(200);
     await disconnected;
@@ -447,12 +452,12 @@ describe("API interne d'administration", () => {
   it("un joueur suspendu ne peut plus entrer en file (sauf suspension expirée)", async () => {
     const bannedId = await createPlayer();
     await prisma.user.update({ where: { id: bannedId }, data: { banned: true, banExpires: new Date(Date.now() + 60_000) } });
-    expect(await (await connect(bannedId)).emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: false, error: "UNAUTHORIZED" });
+    expect(await (await connect(bannedId)).emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" })).toMatchObject({ ok: false, error: "UNAUTHORIZED" });
 
     const expiredId = await createPlayer();
     await prisma.user.update({ where: { id: expiredId }, data: { banned: true, banExpires: new Date(Date.now() - 1_000) } });
     const expired = await connect(expiredId);
-    expect(await expired.emitWithAck("queue:join", { mode: "RANKED" })).toMatchObject({ ok: true });
+    expect(await expired.emitWithAck("queue:join", { mode: "YGO_STANDARD:RANKED" })).toMatchObject({ ok: true });
     await expired.emitWithAck("queue:leave");
   });
 });
@@ -811,7 +816,7 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     const found = Promise.all(
       ids.map((id) => new Promise<string>((resolve) => clientsById.get(id)!.once("match:found", ({ matchId }) => resolve(matchId)))),
     );
-    const mode = `COMMANDER_${size}` as QueueMode;
+    const mode = `MTG_COMMANDER:${size}` as QueueMode;
     for (const [i, id] of ids.entries()) {
       const joined = await clientsById.get(id)!.emitWithAck("queue:join", { mode });
       // Le compteur de la file augmente avec chaque joueur (le dernier complète le groupe).
@@ -823,7 +828,7 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     let match: CommanderMatch | null = null;
     for (const id of ids) {
       const joined = await clientsById.get(id)!.emitWithAck("match:join", { matchId });
-      if (!joined.ok || joined.data.game !== "MTG_COMMANDER") throw new Error("partie Commander attendue");
+      if (!joined.ok || joined.data.format !== "MTG_COMMANDER") throw new Error("partie Commander attendue");
       match = joined.data;
     }
     const seats = match!.players.map((p) => clientsById.get(p.id)!);
@@ -838,7 +843,7 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
 
   it("partie à 3 : 40 PV, pas de chrono, compteurs, élimination, déclaration confirmée par tous", async () => {
     const { matchId, match, seats, ids } = await commanderPod(3);
-    expect(match).toMatchObject({ game: "MTG_COMMANDER", playerCount: 3, ranked: false, status: "READY_CHECK" });
+    expect(match).toMatchObject({ format: "MTG_COMMANDER", playerCount: 3, ranked: false, status: "READY_CHECK" });
     expect(match.live.seats.map((s) => s.life)).toEqual([40, 40, 40]);
 
     // Tant que tout le monde n'est pas prêt, la partie attend.
@@ -925,7 +930,7 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     await startPod(matchId, seats);
     const mtgJudgeId = await createPlayer({ role: "judge" });
     const ygoJudgeId = await createPlayer({ role: "judge" });
-    await prisma.user.update({ where: { id: mtgJudgeId }, data: { judgeGames: ["MTG_COMMANDER"] } });
+    await prisma.user.update({ where: { id: mtgJudgeId }, data: { judgeGames: ["MAGIC"] } });
     await prisma.user.update({ where: { id: ygoJudgeId }, data: { judgeGames: ["YUGIOH"] } });
     const [mtgJudge, ygoJudge] = [await connect(mtgJudgeId), await connect(ygoJudgeId)];
     await mtgJudge.emitWithAck("judge:subscribe");
@@ -942,7 +947,7 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     );
     expect(await seats[1].emitWithAck("judge:call", { matchId })).toEqual({ ok: true, data: undefined });
     const call = (await received).find((c) => c.matchId === matchId)!;
-    expect(call.game).toBe("MTG_COMMANDER");
+    expect(call).toMatchObject({ game: "MAGIC", format: "MTG_COMMANDER" });
     expect(call.players).toHaveLength(3);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(ygoSawCall).toBe(false);
@@ -963,13 +968,53 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     const [aId, bId] = [await createPlayer(), await createPlayer()];
     await prisma.friendship.create({ data: { requesterId: aId, addresseeId: bId, status: "ACCEPTED" } });
     const [a, b] = [await connect(aId), await connect(bId)];
-    expect(await a.emitWithAck("challenge:send", { userId: bId, game: "MTG_COMMANDER" })).toMatchObject({
+    expect(await a.emitWithAck("challenge:send", { userId: bId, format: "MTG_COMMANDER" })).toMatchObject({
       ok: true,
-      data: { game: "MTG_COMMANDER" },
+      data: { format: "MTG_COMMANDER" },
     });
     const accepted = await b.emitWithAck("challenge:respond", { userId: aId, accept: true });
     if (!accepted.ok || !accepted.data.matchId) throw new Error("défi non accepté");
     const joined = await a.emitWithAck("match:join", { matchId: accepted.data.matchId });
-    expect(joined.ok && joined.data).toMatchObject({ game: "MTG_COMMANDER", playerCount: 2, live: { seats: [{ life: 20 }, { life: 20 }] } });
+    expect(joined.ok && joined.data).toMatchObject({ format: "MTG_COMMANDER", game: "MAGIC", playerCount: 2, live: { seats: [{ life: 20 }, { life: 20 }] } });
+  });
+});
+
+describe("formats : files, PV de départ et cote propres à chaque format", () => {
+  it("Genesys classé : seule la cote Genesys change, pas celle de Yu-Gi-Oh! Standard", async () => {
+    const { matchId, p1, p2, p1Id, p2Id, match } = await matchTwoPlayers([1600, 1600], "YGO_GENESYS:RANKED");
+    expect(match).toMatchObject({ game: "YUGIOH", format: "YGO_GENESYS", ranked: true, live: { lp: [8000, 8000] } });
+    await readyBoth(matchId, p1, p2);
+    const completed = waitForState(p1, (m) => m.status === "COMPLETED");
+    expect(await p2.emitWithAck("match:concede", { matchId })).toEqual({ ok: true });
+    await completed;
+
+    // Cote Standard intacte (1600, fixée à la création), cote Genesys créée à 1500 puis mise à jour.
+    expect(await ratingOf(p1Id)).toMatchObject({ rating: 1600, matchesPlayed: 0 });
+    const [winner, loser] = await Promise.all([ratingOf(p1Id, "YGO_GENESYS"), ratingOf(p2Id, "YGO_GENESYS")]);
+    expect(winner).toMatchObject({ wins: 1, matchesPlayed: 1 });
+    expect(loser).toMatchObject({ losses: 1, matchesPlayed: 1 });
+    expect(winner.rating).toBeGreaterThan(1500);
+  });
+
+  it("Magic Standard : duel Bo3 à 20 PV, nouvelle manche à 20 PV", async () => {
+    const { matchId, p1, p2, match } = await matchTwoPlayers([1500, 1500], "MTG_STANDARD:UNRANKED");
+    expect(match).toMatchObject({ game: "MAGIC", format: "MTG_STANDARD", ranked: false, live: { lp: [20, 20], startingLp: 20 } });
+    await readyBoth(matchId, p1, p2);
+    expect(await p1.emitWithAck("live:action", { matchId, command: { type: "LP", op: { kind: "delta", amount: -7 } } })).toEqual({ ok: true });
+    const nextGame = waitForState(p2, (m) => m.live.game === 2);
+    expect(await p1.emitWithAck("live:action", { matchId, command: { type: "GAME_LOST" } })).toEqual({ ok: true });
+    expect((await nextGame).live.lp).toEqual([20, 20]);
+  });
+
+  it("les files de formats différents ne s'apparient pas entre elles", async () => {
+    const [a, b] = await Promise.all([createPlayer(), createPlayer()]);
+    const [ca, cb] = await Promise.all([connect(a), connect(b)]);
+    let matched = false;
+    for (const c of [ca, cb]) c.once("match:found", () => (matched = true));
+    await ca.emitWithAck("queue:join", { mode: "YGO_EDISON:RANKED" });
+    await cb.emitWithAck("queue:join", { mode: "MTG_PAUPER:RANKED" });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(matched).toBe(false);
+    for (const c of [ca, cb]) await c.emitWithAck("queue:leave");
   });
 });

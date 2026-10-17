@@ -1,7 +1,8 @@
 // Jeux proposés sur le site et règles de base de chacun.
 
-export type GameKind = "YUGIOH" | "MTG_COMMANDER";
-export const GAMES: readonly GameKind[] = ["YUGIOH", "MTG_COMMANDER"];
+/** Jeux de cartes du site (chacun a ses formats : voir `formats.ts`). */
+export type GameKind = "YUGIOH" | "MAGIC";
+export const GAMES: readonly GameKind[] = ["YUGIOH", "MAGIC"];
 
 /** Nombre de joueurs d'une partie de Commander. */
 export type CommanderPlayerCount = 2 | 3 | 4;

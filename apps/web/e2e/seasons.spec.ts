@@ -13,14 +13,15 @@ test("l'admin termine la saison : classement archivé, cotes et placement remis 
   try {
     const page = admin.page;
     await page.goto("/admin");
-    await expect(page.getByText(`Saison ${season}`, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Terminer la saison et réinitialiser le classement" }).click();
+    // Une carte par format classé : Yu-Gi-Oh! Standard est la première.
+    await expect(page.getByText(`Yu-Gi-Oh! Standard · saison ${season}`, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Terminer la saison et réinitialiser le classement" }).first().click();
     const submit = page.getByRole("button", { name: "Terminer la saison", exact: true });
     await expect(submit).toBeDisabled();
     await page.getByLabel("Phrase de confirmation").fill("nouvelle saison");
     await submit.click();
     await expect(page.getByText(`Saison ${season} terminée : la saison ${season + 1} commence.`)).toBeVisible();
-    await expect(page.getByText(`Saison ${season + 1}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Yu-Gi-Oh! Standard · saison ${season + 1}`, { exact: true })).toBeVisible();
     expect(await ratingOf(TEST_PLAYERS[0])).toBe(1500);
 
     // Classement : nouvelle saison vide, l'ancienne est consultable.

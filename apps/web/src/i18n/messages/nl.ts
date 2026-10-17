@@ -20,6 +20,9 @@ export const nl: Messages = {
     validate: "Bevestigen",
   },
   nav: {
+    menu: "Menu",
+    banlist: "Banlist",
+    glossary: "Woordenlijst",
     play: "Spelen",
     leaderboard: "Ranglijst",
     live: "Live",
@@ -48,7 +51,7 @@ export const nl: Messages = {
   home: {
     mtg: {
       title: "Je echte Magic-potjes, <accent>op afstand</accent>.",
-      subtitle: "Commander met 2, 3 of 4 spelers, met je eigen decks, via webcam. Eén potje, zonder klok.",
+      subtitle: "Standard en Pauper als gerankte duels, Commander met 2, 3 of 4 spelers: met je eigen decks, via webcam.",
       features: {
         pods: {
           title: "2, 3 of 4 spelers",
@@ -62,9 +65,9 @@ export const nl: Messages = {
           title: "Leven, gif, commander",
           text: "Iedereen houdt zijn eigen tellers bij en iedereen ziet ze live: 21 schade van één commander of 10 gif laten je verliezen.",
         },
-        noClock: {
-          title: "Zonder klok",
-          text: "Eén potje, zo lang als nodig. Wie als laatste overblijft, wint.",
+        ranked: {
+          title: "Gerankt Standard en Pauper",
+          text: "Bo3 in 50 minuten, een rating en een ranglijst per format.",
         },
       },
     },
@@ -508,6 +511,7 @@ export const nl: Messages = {
     placement: "In plaatsing ({played}/{total} duels)",
   },
   profile: {
+    formats: "Formats",
     commanderText: "Afgeronde Commander-potjes (nooit gerankt).",
     private: {
       title: "Privéprofiel",
@@ -640,6 +644,7 @@ export const nl: Messages = {
     },
   },
   friends: {
+    openChat: "Klik om het gesprek te openen",
     challengeCommanderTitle: "Uitdagen voor Commander (potje met 2 spelers)",
     title: "Vrienden",
     buttonBadge: p({ one: "Vrienden ({count} nieuw)", other: "Vrienden ({count} nieuw)" }),
@@ -748,7 +753,7 @@ export const nl: Messages = {
   games: {
     choose: "Spel",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic: Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "Veel speelplezier!",
@@ -798,5 +803,82 @@ export const nl: Messages = {
     notRanked: "Commander-potje: nooit gerankt, geen rating gewijzigd.",
     standings: "Rangschikking van het potje",
     judgeCountersOf: "Tellers van {name}",
+  },
+  formats: {
+    choose: "Format",
+    YGO_STANDARD: "Standard",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Standard",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Officieel Advanced-format: huidige TCG-lijst van verboden en gelimiteerde kaarten, 8000 LP.",
+    YGO_GENESYS: "Officieel puntenformat: geen verbodslijst, maar maximaal 100 punten per deck; Link- en Pendulummonsters zijn niet toegestaan. 8000 LP.",
+    YGO_EDISON: "Retroformat: kaarten tot en met The Shining Darkness, TCG-lijst van maart 2010 en de regels van toen. 8000 LP.",
+    MTG_STANDARD: "Recente sets (rotatie), decks van minstens 60 kaarten, hoogstens 4 exemplaren van een kaart. 20 levenspunten.",
+    MTG_PAUPER: "Alleen kaarten die als common zijn gedrukt, decks van minstens 60 kaarten. 20 levenspunten.",
+    MTG_COMMANDER: "Deck van 100 losse kaarten met een legendarische commander. 20 levenspunten met 2 spelers, 40 met 3 of 4.",
+  },
+  banlist: {
+    tabs: {
+      label: "Onderdelen van de banlist",
+      changes: "Laatste wijzigingen",
+      FORBIDDEN: "Verboden",
+      LIMITED: "Gelimiteerd",
+      SEMI_LIMITED: "Semi-gelimiteerd",
+      BANNED: "Verbannen",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Punten",
+    },
+    noChanges: "Geen wijzigingen bij de laatst bekende update.",
+    freed: "Weer ongelimiteerd",
+    was: {
+      FORBIDDEN: "was verboden",
+      LIMITED: "was gelimiteerd",
+      SEMI_LIMITED: "was semi-gelimiteerd",
+    },
+    new: "Nieuw",
+    newHint: "Toegevoegd of gewijzigd bij de laatste update",
+    title: "Banlist",
+    intro: "Verboden en gelimiteerde kaarten van elk format, uit de officiële bronnen en automatisch bijgewerkt.",
+    formats: "Formats",
+    details: {
+      YGO_STANDARD: "Verboden: geen exemplaar. Gelimiteerd: 1 exemplaar. Semi-gelimiteerd: 2 exemplaren (Main, Extra en Side Deck samen).",
+      YGO_GENESYS: "Elke kaart heeft een puntenwaarde; Main, Extra en Side Deck samen mogen niet boven {cap} punten komen. Kaarten die niet op de lijst staan kosten niets. Link- en Pendulummonsters zijn niet toegestaan.",
+      YGO_EDISON: "Lijst van 1 maart 2010: de eerste speler trekt in zijn eerste beurt, maar één Veldspreuk tegelijk in het spel, geen latere mechanieken zoals Xyz, Link of Pendulum.",
+      MTG_STANDARD: "In Standard verboden kaarten (de legale sets roteren elk jaar).",
+      MTG_PAUPER: "In Pauper verboden kaarten (naast de regel: alleen commons).",
+      MTG_COMMANDER: "In Commander verboden kaarten, en de lijst van „Game Changers” (kaarten die meetellen bij het inschatten van de kracht van een deck).",
+    },
+    frozen: "Vaste lijst (maart 2010): die verandert niet meer.",
+    updated: "Bijgewerkt: {date}",
+    unavailable: "De banlist is tijdelijk niet beschikbaar (bron onbereikbaar). Probeer het over een paar minuten opnieuw.",
+    search: "Kaart zoeken",
+    count: p({ one: "{count} kaart", other: "{count} kaarten" }),
+    none: "Geen kaarten.",
+    points: "{points} pt",
+    status: {
+      FORBIDDEN: "Verboden",
+      LIMITED: "Gelimiteerd (1 exemplaar)",
+      SEMI_LIMITED: "Semi-gelimiteerd (2 exemplaren)",
+      BANNED: "Verboden",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Kaarten met punten",
+    },
+  },
+  glossary: {
+    title: "Magic-woordenlijst",
+    intro: "Sleutelwoorden en begrippen van Magic: The Gathering, met de Franse kaartterm.",
+    search: "Sleutelwoord zoeken",
+    englishNote: "Definities in het Engels.",
+    categories: {
+      EVERGREEN: "Vaste vaardigheden",
+      ACTIONS: "Acties",
+      MECHANICS: "Veelvoorkomende mechanieken",
+      CONCEPTS: "Spelbegrippen",
+      COMMANDER: "Commander",
+    },
   },
 };

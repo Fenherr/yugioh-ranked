@@ -21,6 +21,9 @@ export const pl: Messages = {
     validate: "Potwierdź",
   },
   nav: {
+    menu: "Menu",
+    banlist: "Banlista",
+    glossary: "Słowniczek",
     play: "Graj",
     leaderboard: "Ranking",
     live: "Na żywo",
@@ -49,7 +52,7 @@ export const pl: Messages = {
   home: {
     mtg: {
       title: "Twoje prawdziwe partie Magic, <accent>na odległość</accent>.",
-      subtitle: "Commander na 2, 3 lub 4 graczy, twoimi własnymi taliami, przez kamerę. Jedna partia, bez zegara.",
+      subtitle: "Standard i Pauper w pojedynkach rankingowych, Commander na 2, 3 lub 4 graczy: twoimi taliami, przez kamerę.",
       features: {
         pods: {
           title: "2, 3 lub 4 graczy",
@@ -63,9 +66,9 @@ export const pl: Messages = {
           title: "Życie, trucizna, dowódca",
           text: "Każdy prowadzi własne liczniki, wszyscy widzą je na żywo: 21 obrażeń od jednego dowódcy lub 10 trucizn oznacza przegraną.",
         },
-        noClock: {
-          title: "Bez zegara",
-          text: "Jedna partia, tyle, ile trzeba. Wygrywa ostatni gracz w grze.",
+        ranked: {
+          title: "Rankingowy Standard i Pauper",
+          text: "Bo3 w 50 minut, ranking i klasyfikacja dla każdego formatu.",
         },
       },
     },
@@ -520,6 +523,7 @@ export const pl: Messages = {
     placement: "Kwalifikacje ({played}/{total} pojedynków)",
   },
   profile: {
+    formats: "Formaty",
     commanderText: "Zakończone partie Commandera (nigdy rankingowe).",
     private: {
       title: "Profil prywatny",
@@ -654,6 +658,7 @@ export const pl: Messages = {
     },
   },
   friends: {
+    openChat: "Kliknij, aby otworzyć rozmowę",
     challengeCommanderTitle: "Wyzwij do Commandera (partia na 2 graczy)",
     title: "Znajomi",
     buttonBadge: p({
@@ -772,7 +777,7 @@ export const pl: Messages = {
   games: {
     choose: "Gra",
     YUGIOH: "Yu-Gi-Oh!",
-    MTG_COMMANDER: "Magic: Commander",
+    MAGIC: "Magic",
   },
   commander: {
     goodGame: "Udanej partii!",
@@ -822,5 +827,82 @@ export const pl: Messages = {
     notRanked: "Partia Commandera: nigdy rankingowa, żaden ranking się nie zmienił.",
     standings: "Klasyfikacja partii",
     judgeCountersOf: "Liczniki gracza {name}",
+  },
+  formats: {
+    choose: "Format",
+    YGO_STANDARD: "Standard",
+    YGO_GENESYS: "Genesys",
+    YGO_EDISON: "Edison",
+    MTG_STANDARD: "Standard",
+    MTG_PAUPER: "Pauper",
+    MTG_COMMANDER: "Commander",
+  },
+  formatRules: {
+    YGO_STANDARD: "Oficjalny format Advanced: aktualna lista kart zakazanych i limitowanych TCG, 8000 LP.",
+    YGO_GENESYS: "Oficjalny format punktowy: bez listy zakazanych, ale z limitem 100 punktów na talię; potwory Link i Pendulum są niedozwolone. 8000 LP.",
+    YGO_EDISON: "Format retro: karty do „The Shining Darkness”, lista TCG z marca 2010 i ówczesne zasady. 8000 LP.",
+    MTG_STANDARD: "Najnowsze dodatki (rotacja), talia z co najmniej 60 kart, najwyżej 4 kopie jednej karty. 20 punktów życia.",
+    MTG_PAUPER: "Tylko karty wydrukowane jako commony, talia z co najmniej 60 kart. 20 punktów życia.",
+    MTG_COMMANDER: "Talia ze 100 pojedynczych kart prowadzona przez legendarnego dowódcę. 20 punktów życia we 2, 40 w 3 lub 4.",
+  },
+  banlist: {
+    tabs: {
+      label: "Sekcje banlisty",
+      changes: "Ostatnie zmiany",
+      FORBIDDEN: "Zakazane",
+      LIMITED: "Limitowane",
+      SEMI_LIMITED: "Półlimitowane",
+      BANNED: "Zbanowane",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Punkty",
+    },
+    noChanges: "Brak zmian w ostatniej znanej aktualizacji.",
+    freed: "Znów bez limitu",
+    was: {
+      FORBIDDEN: "była zakazana",
+      LIMITED: "była limitowana",
+      SEMI_LIMITED: "była półlimitowana",
+    },
+    new: "Nowe",
+    newHint: "Dodana lub zmieniona w ostatniej aktualizacji",
+    title: "Banlista",
+    intro: "Karty zakazane i limitowane w każdym formacie, pobierane z oficjalnych źródeł i aktualizowane automatycznie.",
+    formats: "Formaty",
+    details: {
+      YGO_STANDARD: "Zakazane: żadnej kopii. Limitowane: 1 kopia. Półlimitowane: 2 kopie (Main, Extra i Side Deck łącznie).",
+      YGO_GENESYS: "Każda karta ma koszt w punktach; Main, Extra i Side Deck łącznie nie mogą przekroczyć {cap} punktów. Karty spoza listy nic nie kosztują. Potwory Link i Pendulum są niedozwolone.",
+      YGO_EDISON: "Lista z 1 marca 2010: pierwszy gracz dobiera w swojej pierwszej turze, tylko jedna karta Field Spell w grze naraz, bez późniejszych mechanik jak Xyz, Link czy Pendulum.",
+      MTG_STANDARD: "Karty zbanowane w Standardzie (legalne dodatki rotują co roku).",
+      MTG_PAUPER: "Karty zbanowane w Pauperze (oprócz zasady: tylko commony).",
+      MTG_COMMANDER: "Karty zbanowane w Commanderze oraz lista „Game Changers” (karty liczone przy ocenie siły talii).",
+    },
+    frozen: "Lista zamrożona (marzec 2010): już się nie zmienia.",
+    updated: "Aktualizacja: {date}",
+    unavailable: "Banlista jest chwilowo niedostępna (źródło nieosiągalne). Spróbuj ponownie za kilka minut.",
+    search: "Szukaj karty",
+    count: p({ one: "{count} karta", few: "{count} karty", many: "{count} kart", other: "{count} kart" }),
+    none: "Brak kart.",
+    points: "{points} pkt",
+    status: {
+      FORBIDDEN: "Zakazane",
+      LIMITED: "Limitowane (1 kopia)",
+      SEMI_LIMITED: "Półlimitowane (2 kopie)",
+      BANNED: "Zbanowane",
+      GAME_CHANGER: "Game Changers",
+      POINTS: "Karty z punktami",
+    },
+  },
+  glossary: {
+    title: "Słowniczek Magic",
+    intro: "Słowa kluczowe i pojęcia Magic: The Gathering, z francuskim terminem z kart.",
+    search: "Szukaj słowa kluczowego",
+    englishNote: "Definicje po angielsku.",
+    categories: {
+      EVERGREEN: "Stałe zdolności",
+      ACTIONS: "Akcje",
+      MECHANICS: "Częste mechaniki",
+      CONCEPTS: "Pojęcia gry",
+      COMMANDER: "Commander",
+    },
   },
 };

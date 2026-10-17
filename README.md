@@ -1,6 +1,6 @@
 # Duel Arena
 
-Duels classés Yu-Gi-Oh! en remote IRL : matchmaking par rang, webcam, micro, PV et chrono. Voir [PLAN.md](PLAN.md) pour l'architecture complète et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour la mise en ligne.
+Duels de cartes en remote IRL (Yu-Gi-Oh! et Magic: The Gathering) : matchmaking par rang, webcam, micro, PV et chrono, plusieurs formats par jeu. Voir [PLAN.md](PLAN.md) pour l'architecture complète et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour la mise en ligne.
 
 ## Prérequis
 
@@ -30,9 +30,25 @@ Les boutons n'apparaissent que si les identifiants sont renseignés dans `.env`.
 
 « Créer un compte » n'apparaît qu'aux visiteurs non connectés. Les membres connectés voient un carrousel des matchs en cours (joueurs, manches, cote moyenne, temps restant, spectateurs, bouton « Regarder ») ; il n'est pas affiché s'il n'y a aucun match en cours.
 
+## Jeux et formats
+
+L'en-tête propose le **jeu** (Yu-Gi-Oh! ou Magic) et son **format** (cookies `game` et `format`, `packages/shared/src/formats.ts`) :
+
+| Jeu | Format | Partie | Classement |
+| --- | --- | --- | --- |
+| Yu-Gi-Oh! | Standard (liste TCG en vigueur), Genesys (100 points, sans Lien ni Pendule), Edison (liste figée de mars 2010) | Bo3, 50 min, 8 000 PV | un par format |
+| Magic | Standard, Pauper | Bo3, 50 min, 20 PV (mêmes règles de temps que Yu-Gi-Oh!) | un par format |
+| Magic | Commander (2, 3 ou 4 joueurs) | une partie, sans chrono | jamais classé |
+
+- **Cotes par format** (table `player_rating`) : chaque format a sa cote, son classement et ses saisons (l'admin termine la saison format par format). Le profil a un onglet par format.
+- **Banlist** (`/banlist`) : liste de chaque format, toujours à jour. Sources : YGOPRODeck (Standard, points Genesys) et Scryfall (Magic), mises en cache (1 h ; 6 h pour Genesys) ; Edison est versionnée dans le dépôt. Onglets comme la liste officielle de Konami : **Derniers changements**, puis une section par statut ; recherche par nom.
+- **Pastille « New »** (jaune, contour noir) : cartes ajoutées ou changées à la dernière mise à jour, jusqu'à la suivante. Yu-Gi-Oh! Standard : d'après la colonne « Remarks » de la [liste officielle de Konami](https://www.yugioh-card.com/en/limited/), qui donne aussi les cartes redevenues illimitées ; autres formats : comparaison avec la version précédente enregistrée (table `banlist_snapshot`, aucune pastille à la première visite d'un format).
+- **Glossaire Magic** (`/glossary`, lien affiché quand Magic est choisi) : mots-clés et actions (définitions en français et en anglais ; les autres langues affichent l'anglais).
+- **En-tête adaptatif** : sous 1 024 px, liens, choix du jeu / format et connexion / inscription passent dans un menu (bouton ☰).
+
 ## Magic : Commander
 
-Choisissez « Magic : Commander » dans l'en-tête (cookie `game`) : la page Jouer propose des parties à **2, 3 ou 4 joueurs**, jamais classées, en une seule partie et sans chrono.
+Choisissez Magic puis le format Commander dans l'en-tête : la page Jouer propose des parties à **2, 3 ou 4 joueurs**, jamais classées, en une seule partie et sans chrono.
 
 - **Règles** : 20 PV à 2 joueurs, 40 PV à 3 ou 4 ; 21 blessures de combat d'un même commandant ou 10 marqueurs poison font perdre (`packages/shared/src/games.ts`).
 - **Salle** : toutes les caméras (vidéo en pair-à-pair maillée, débit plafonné à 1 Mb/s par adversaire à 3-4 joueurs) ; chaque joueur tient ses compteurs (PV, poison, blessures reçues de chaque commandant), visibles de tous ; barre des compteurs en plein écran.

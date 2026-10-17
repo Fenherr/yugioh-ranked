@@ -139,7 +139,7 @@ export class JudgeService {
       include: {
         openedBy: player,
         judge: { select: { id: true, username: true, displayUsername: true } },
-        match: { select: { game: true, seats: { orderBy: { seat: "asc" }, select: { user: player } } } },
+        match: { select: { game: true, format: true, seats: { orderBy: { seat: "asc" }, select: { user: player } } } },
       },
     });
     return calls.map((c) => ({
@@ -149,6 +149,7 @@ export class JudgeService {
       createdAt: c.createdAt.toISOString(),
       openedBy: nameOf(c.openedBy),
       game: c.match.game,
+      format: c.match.format,
       players: c.match.seats.map((s) => nameOf(s.user)),
       judge: c.judge ? { id: c.judge.id, name: nameOf(c.judge) } : null,
     }));
