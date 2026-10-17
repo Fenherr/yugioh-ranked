@@ -14,7 +14,16 @@ import { usePeerConnection } from "@/lib/peer";
 import { actionErrorMessage, formatCountdown, type RealtimeSocket, useSocket } from "@/lib/realtime";
 import { useSpectatorUplink } from "@/lib/spectate";
 import { cn } from "@/lib/utils";
-import { BackButton, ConfirmButton, type MatchAct, MEDIA_STATUSES, Panel, PlayerCard, useMicShortcut } from "./match-room";
+import {
+  BackButton,
+  ConfirmButton,
+  type MatchAct,
+  MEDIA_STATUSES,
+  Panel,
+  PlayerCard,
+  useMicShortcut,
+  useRejoinWhenListening,
+} from "./match-room";
 import { LocalPreview, RemoteVideo } from "./video-stage";
 
 /** À 3-4 joueurs, chaque joueur envoie sa vidéo à 2 ou 3 adversaires : débit plafonné par adversaire. */
@@ -33,6 +42,7 @@ export function CommanderRoom({ match, userId, act, pending, now, equalCameras }
   const uplink = useSpectatorUplink({ socket, connected, matchId, localStream: media.stream, enabled: mediaActive });
   const [chatOpen, setChatOpen] = useState(false);
   useMicShortcut(media.toggleMic);
+  useRejoinWhenListening(matchId);
 
   const send = useCallback(
     async (command: CommanderCommand) => {
@@ -101,7 +111,7 @@ export function CommanderRoom({ match, userId, act, pending, now, equalCameras }
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            {t("games.MTG_COMMANDER")} · {t("commander.players", { count })} · {t("match.unranked")}
+            {t("games.MTG_COMMANDER")} · {t("commander.players", { count })} · {t("watch.unranked")}
             {uplink.spectators > 0 && (
               <span className="flex items-center gap-1 text-primary" title={t("match.spectatorsTitle")}>
                 <Eye className="size-3.5" /> {t("match.spectators", { count: uplink.spectators })}
@@ -323,7 +333,7 @@ function DeclarePanel({ match, userId, act, pending }: { match: CommanderMatch; 
 
   return (
     <Panel
-      title={suggested ? t("commander.lastStanding", { name: match.players[survivor!].username }) : t("match.inProgress.title")}
+      title={suggested ? t("commander.lastStanding", { name: match.players[survivor!].username }) : t("commander.goodGame")}
       text={suggested ? t("commander.declareNow") : t("commander.inProgressText")}
     >
       {!open ? (

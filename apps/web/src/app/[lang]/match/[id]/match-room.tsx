@@ -157,6 +157,7 @@ function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProp
   // Ouvert / replié : conservé ici car le chat change de place à la fin du match.
   const [chatOpen, setChatOpen] = useState(false);
   useMicShortcut(media.toggleMic);
+  useRejoinWhenListening(matchId);
 
   const me = match.players.find((p) => p.id === userId)!;
   const opponent = match.players.find((p) => p.id !== userId)!;
@@ -306,6 +307,18 @@ function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProp
       />
     </div>
   );
+}
+
+/**
+ * À appeler en dernier dans la salle d'un jeu : rejoint la salle une fois les écoutes vidéo en place.
+ * La salle a déjà été rejointe pour charger le match, mais la liste des personnes présentes, envoyée à ce
+ * moment-là, est arrivée avant que les connexions vidéo n'écoutent : le serveur la renvoie (sans effet de bord).
+ */
+export function useRejoinWhenListening(matchId: string) {
+  const { socket, connected } = useSocket();
+  useEffect(() => {
+    if (connected) socket.emit("match:join", { matchId }, () => {});
+  }, [socket, connected, matchId]);
 }
 
 /** Raccourci clavier M : couper / rétablir le micro (hors saisie de texte). */

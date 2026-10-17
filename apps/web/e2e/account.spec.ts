@@ -138,7 +138,11 @@ test("l'admin ajoute un mot interdit : refusé à l'inscription, testable, puis 
   }
 });
 
-test("photo de profil : envoi recadré, affichée partout, retirée par l'admin", async ({ browser, baseURL }) => {
+/** GIF animé de 2 images (rouge puis bleu), 40 × 30. */
+const ANIMATED_GIF =
+  "R0lGODlhKAAeAIAAAExpcf8AACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFFAAAACwAAAAAKAAeAAACIYyPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kxzBQAh+QQFFAAAACwAAAAAKAAeAIBMaXEAAP8CIYyPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kxzBQA7";
+
+test("photo de profil : zone choisie, GIF animé conservé, affichée partout, retirée par l'admin", async ({ browser, baseURL }) => {
   const tmp = await temporaryAccount(browser, baseURL!);
   const { page } = tmp;
   try {
@@ -158,7 +162,13 @@ test("photo de profil : envoi recadré, affichée partout, retirée par l'admin"
       mimeType: "image/png",
       buffer: Buffer.from(png, "base64"),
     });
+    // Choix de la zone : zoom puis enregistrement.
+    const cropper = page.getByRole("group", { name: "Choisissez la partie de la photo à afficher" });
+    await expect(cropper).toBeVisible();
+    await cropper.getByLabel("Zoom").fill("2");
+    await cropper.getByRole("button", { name: "Enregistrer la photo" }).click();
     await expect(page.getByText("Photo de profil mise à jour.")).toBeVisible();
+    await expect(cropper).toHaveCount(0);
 
     // L'en-tête affiche la photo, servie en carré de 256 px par /api/avatars.
     const headerImage = page.getByRole("banner").locator("img");
@@ -173,6 +183,14 @@ test("photo de profil : envoi recadré, affichée partout, retirée par l'admin"
     }, src);
     expect(size).toEqual([256, 256]);
 
+    // Un GIF animé reste animé (WebP animé : bloc « ANIM »).
+    await page.getByLabel("Choisir une photo").setInputFiles({ name: "anim.gif", mimeType: "image/gif", buffer: Buffer.from(ANIMATED_GIF, "base64") });
+    await cropper.getByRole("button", { name: "Enregistrer la photo" }).click();
+    await expect(page.getByText("Photo de profil mise à jour.").first()).toBeVisible();
+    await expect(headerImage).not.toHaveAttribute("src", src);
+    const animated = await page.request.get((await headerImage.getAttribute("src"))!);
+    expect((await animated.body()).includes(Buffer.from("ANIM"))).toBe(true);
+
     // Un fichier qui n'est pas une image est refusé.
     await page.getByLabel("Choisir une photo").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("pas une image") });
     await expect(page.getByText("Ce fichier n'est pas une image valide.")).toBeVisible();
@@ -186,7 +204,7 @@ test("photo de profil : envoi recadré, affichée partout, retirée par l'admin"
     } finally {
       await admin.close();
     }
-    expect((await page.request.get(src)).status()).toBe(404);
+    expect((await page.request.get((await headerImage.getAttribute("src"))!)).status()).toBe(404);
     await page.reload();
     await expect(page.getByRole("banner").locator("img")).toHaveCount(0);
   } finally {

@@ -2,9 +2,9 @@
 
 import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { TEST_ADMIN, TEST_JUDGE, TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
+import { TEST_ADMIN, TEST_COMMANDER_PLAYERS, TEST_JUDGE, TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
 
-type TestPlayer = (typeof TEST_PLAYERS)[number];
+type TestPlayer = (typeof TEST_COMMANDER_PLAYERS)[number];
 
 async function withDb<T>(fn: (db: Client) => Promise<T>) {
   const db = new Client({ connectionString: process.env.DATABASE_URL });
@@ -15,6 +15,10 @@ async function withDb<T>(fn: (db: Client) => Promise<T>) {
     await db.end();
   }
 }
+
+/** Appels aux judges restés ouverts sur des matchs terminés ou annulés directement en base (tests interrompus). */
+const CLOSE_ORPHAN_CALLS = `UPDATE judge_call SET status = 'CLOSED', "closedAt" = now()
+  WHERE status <> 'CLOSED' AND "matchId" IN (SELECT id FROM match WHERE status IN ('COMPLETED', 'CANCELLED'))`;
 
 /** Crée un compte via l'API d'inscription s'il n'existe pas encore (email confirmé directement en base). */
 type TestAccount = TestPlayer | typeof TEST_ADMIN | typeof TEST_JUDGE | typeof TEST_SPECTATOR;
@@ -45,6 +49,7 @@ export async function resetTestPlayers(baseURL?: string) {
        WHERE status NOT IN ('COMPLETED', 'CANCELLED') AND ("player1Id" = ANY($1) OR "player2Id" = ANY($1))`,
       [ids],
     );
+    await db.query(CLOSE_ORPHAN_CALLS);
     await db.query(
       `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true,
               banned = false, "banReason" = NULL, "banExpires" = NULL, "allowSpectators" = true,
@@ -72,7 +77,7 @@ export async function ensureTestAdmin(baseURL: string) {
 /** Navigateur isolé, connecté avec le compte judge de test (rôle « judge »). */
 export async function judgePage(browser: Browser, baseURL: string) {
   await ensureAccount(baseURL, TEST_JUDGE);
-  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge' WHERE email = $1`, [TEST_JUDGE.email]));
+  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge', "judgeGames" = '{}' WHERE email = $1`, [TEST_JUDGE.email]));
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   return { page: await signedInPage(context, TEST_JUDGE, baseURL), close: () => context.close() };
 }
@@ -115,6 +120,56 @@ async function signedInPage(context: BrowserContext, player: TestAccount, baseUR
 }
 
 export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
+
+export type CommanderPod = { pages: Page[]; close: () => Promise<void> };
+
+/**
+ * Partie de Commander à `size` joueurs (testeur1 à testeur4) : matchs en cours annulés, jeu « Magic » choisi
+ * (cookie), puis chacun entre dans la file à `size` joueurs. Les pages sont rangées dans l'ordre des comptes.
+ */
+export async function commanderPod(browser: Browser, baseURL: string, size: 2 | 3 | 4): Promise<CommanderPod> {
+  const accounts = TEST_COMMANDER_PLAYERS.slice(0, size);
+  for (const account of accounts) await ensureAccount(baseURL, account);
+  await withDb(async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM "user" WHERE email = ANY($1)`, [accounts.map((a) => a.email)]);
+    const ids = rows.map((r) => r.id);
+    await db.query(
+      `UPDATE match SET status = 'CANCELLED', "cancelReason" = 'ADMIN', "finishedAt" = now()
+       WHERE status NOT IN ('COMPLETED', 'CANCELLED') AND id IN (SELECT "matchId" FROM match_seat WHERE "userId" = ANY($1))`,
+      [ids],
+    );
+    await db.query(CLOSE_ORPHAN_CALLS);
+    await db.query(
+      `UPDATE "user" SET "queueBanUntil" = NULL, banned = false, "allowSpectators" = true, "equalCameraSize" = false WHERE id = ANY($1)`,
+      [ids],
+    );
+  });
+  const host = new URL(baseURL).hostname;
+  const contexts = await Promise.all(accounts.map(() => browser.newContext({ baseURL, ignoreHTTPSErrors: true })));
+  for (const context of contexts) await context.addCookies([{ name: "game", value: "MTG_COMMANDER", domain: host, path: "/" }]);
+  const pages: Page[] = [];
+  for (const [i, account] of accounts.entries()) pages.push(await signedInPage(contexts[i], account, baseURL));
+  for (const page of pages) {
+    await page.goto("/play");
+    await page.getByRole("button", { name: `${size} joueurs`, exact: true }).click();
+  }
+  await Promise.all(pages.map((page) => page.waitForURL(/\/match\//)));
+  expect(new Set(pages.map((p) => p.url())).size).toBe(1);
+  return { pages, close: async () => void (await Promise.all(contexts.map((c) => c.close()))) };
+}
+
+/** Tous les joueurs se déclarent prêts : la partie commence. */
+export async function readyAll({ pages }: CommanderPod) {
+  for (const page of pages) await page.getByRole("button", { name: "Je suis prêt" }).click();
+  for (const page of pages) await expect(page.getByRole("heading", { name: "Partie en cours" })).toBeVisible();
+}
+
+/** Nombre de vidéos en lecture dans la page (salle d'un joueur : adversaires + sa propre caméra). */
+export async function playingVideos(page: Page) {
+  return page.locator("video").evaluateAll((videos) =>
+    videos.filter((v) => (v as HTMLVideoElement).videoWidth > 0 && !(v as HTMLVideoElement).paused).length,
+  );
+}
 
 /** Navigateur isolé, connecté avec l'un des deux comptes joueurs de test. */
 export async function playerPage(browser: Browser, baseURL: string, index: 0 | 1) {

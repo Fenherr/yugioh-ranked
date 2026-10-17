@@ -107,7 +107,7 @@ export function JudgeDashboard({ userId, initialGames }: { userId: string; initi
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal">{t(`games.${call.game}`)}</span>
-                {call.players.join(" · ")}
+                {call.players.join(call.players.length === 2 ? " vs " : " · ")}
               </p>
               <p className="text-xs text-muted-foreground">
                 {t("judge.calledBy", { name: call.openedBy, when: waited(t, call.createdAt, now) })}
