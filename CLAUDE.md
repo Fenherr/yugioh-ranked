@@ -131,12 +131,12 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Message privé** : cliquer sur la notification ouvre la conversation.
 - Tests : 64 unitaires (shared), 18 unitaires web, 45 d'intégration, 37 E2E (chacun passé ; Commander à 4, en WebRTC maillé, reste sensible à la charge de la machine dans la suite complète), build OK.
 
-### Branche `moderation` (17 octobre 2026, pas encore fusionnée)
+### Modération (fusionnée sur `main` et poussée le 17 octobre 2026)
 - **Rôle de modérateur** : attribué et retiré par l'admin seulement ; arbitre comme un judge ; page **Modération** pour attribuer les jeux de chaque judge (les judges ne les choisissent plus eux-mêmes), appliqués tout de suite à leurs onglets ouverts.
 - Tests : 65 unitaires (shared), 18 unitaires web, 46 d'intégration, 38 E2E.
 
 ### Reste à faire
-- Redéployer le serveur : la production n'a ni Magic (Commander, Standard, Pauper), ni les formats et banlists, ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Redéployer le serveur : la production n'a ni le rôle de modérateur, ni Magic (Commander, Standard, Pauper), ni les formats et banlists, ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
