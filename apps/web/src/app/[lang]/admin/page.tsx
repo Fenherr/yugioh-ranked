@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getAdminOverview, playerName } from "@/lib/admin";
+import { getAdminOverview, matchPlayersLabel } from "@/lib/admin";
 import { getCurrentSeason } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
 import { ActionButton } from "./action-button";
@@ -56,7 +56,8 @@ async function Overview() {
               {disputes.map((match) => (
                 <li key={match.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                   <span className="font-medium">
-                    {playerName(match.player1)} <span className="text-muted-foreground">vs</span> {playerName(match.player2)}
+                    {match.game === "MTG_COMMANDER" && <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs">Commander</span>}
+                    {matchPlayersLabel(match)}
                   </span>
                   <span className="text-muted-foreground">contesté le {formatDateTime(match.updatedAt)}</span>
                   <Link href={`/admin/matches/${match.id}`} className={buttonVariants({ size: "sm", className: "ml-auto" })}>
@@ -82,7 +83,8 @@ async function Overview() {
               {active.map((match) => (
                 <li key={match.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                   <span className="font-medium">
-                    {playerName(match.player1)} <span className="text-muted-foreground">vs</span> {playerName(match.player2)}
+                    {match.game === "MTG_COMMANDER" && <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs">Commander</span>}
+                    {matchPlayersLabel(match)}
                   </span>
                   <span className="rounded-full border px-2 py-0.5 text-xs">{STATUS_LABELS[match.status]}</span>
                   <span className="text-muted-foreground">depuis {formatDateTime(match.createdAt)}</span>

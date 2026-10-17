@@ -32,7 +32,7 @@ export const nl: Messages = {
     logout: "Uitloggen",
   },
   footer: {
-    tagline: "Onofficiële fansite, niet verbonden aan Konami.",
+    tagline: "Onofficiële fansite, niet verbonden aan Konami of Wizards of the Coast.",
     legalNav: "Juridische informatie",
     language: "Taal",
     links: {
@@ -46,6 +46,28 @@ export const nl: Messages = {
     frenchOnly: "Deze pagina bestaat alleen in het Frans; de Franse versie is bindend.",
   },
   home: {
+    mtg: {
+      title: "Je echte Magic-potjes, <accent>op afstand</accent>.",
+      subtitle: "Commander met 2, 3 of 4 spelers, met je eigen decks, via webcam. Eén potje, zonder klok.",
+      features: {
+        pods: {
+          title: "2, 3 of 4 spelers",
+          text: "Kies de grootte van de tafel: het potje begint zodra die vol is.",
+        },
+        webcam: {
+          title: "Alle camera's",
+          text: "Het speelveld van elke tegenstander staat naast elkaar. Niets te installeren.",
+        },
+        counters: {
+          title: "Leven, gif, commander",
+          text: "Iedereen houdt zijn eigen tellers bij en iedereen ziet ze live: 21 schade van één commander of 10 gif laten je verliezen.",
+        },
+        noClock: {
+          title: "Zonder klok",
+          text: "Eén potje, zo lang als nodig. Wie als laatste overblijft, wint.",
+        },
+      },
+    },
     title: "Je echte Yu-Gi-Oh!-duels, <accent>op afstand</accent>.",
     subtitle: "Speel met je eigen kaarten tegen een tegenstander van jouw niveau, via webcam. Klim op de ranglijst.",
     play: "Nu spelen",
@@ -164,6 +186,7 @@ export const nl: Messages = {
     RETRY: "Er is een fout opgetreden. Probeer het opnieuw.",
   },
   errors: {
+    PLAYER_ELIMINATED: "Je bent uitgeschakeld: je tellers kunnen niet meer veranderen.",
     NOT_A_PLAYER: "Je speelt niet mee in dit duel.",
     WRONG_STATUS: "Deze actie is in deze fase van het duel niet meer mogelijk.",
     ALREADY_READY: "Je bent al klaar.",
@@ -206,6 +229,7 @@ export const nl: Messages = {
     Maître: "Meester",
   },
   results: {
+    DRAW: "Gelijkspel",
     WIN: "Winst",
     LOSS: "Verlies",
     DOUBLE_LOSS: "Dubbel verlies",
@@ -213,6 +237,12 @@ export const nl: Messages = {
     DISPUTED: "Betwist",
   },
   play: {
+    commanderPlayed: "Gespeelde potjes",
+    commanderTitle: "Een Commander-potje zoeken",
+    commanderText: "Eén potje, zonder klok, nooit gerankt. Met 2 spelers: 20 levenspunten; met 3 of 4: 40. 21 gevechtsschade van één commander of 10 gifmarkeringen laten je verliezen.",
+    searchingCommander: p({ one: "Zoeken naar een potje met {count} speler…", other: "Zoeken naar een potje met {count} spelers…" }),
+    waiting: "{waiting}/{total} spelers",
+    waitingLabel: "Spelers in de wachtrij",
     duelist: "Duellist",
     duelistRank: "Duellist · nr. {rank} op de ranglijst",
     viewProfile: "Mijn profiel bekijken",
@@ -453,6 +483,7 @@ export const nl: Messages = {
     thanks: "Bedankt voor het kijken!",
   },
   leaderboard: {
+    commanderNotice: "Magic: Commander wordt altijd ongerankt gespeeld: er is geen ranglijst. De potjes staan in de geschiedenis van elk profiel.",
     intro: p({
       one: "Spelers verschijnen na hun plaatsingsduel.",
       other: "Spelers verschijnen na hun {count} plaatsingsduels.",
@@ -477,6 +508,7 @@ export const nl: Messages = {
     placement: "In plaatsing ({played}/{total} duels)",
   },
   profile: {
+    commanderText: "Afgeronde Commander-potjes (nooit gerankt).",
     private: {
       title: "Privéprofiel",
       text: "Dit profiel is privé: alleen vrienden zien de statistieken en de duelgeschiedenis.",
@@ -508,6 +540,7 @@ export const nl: Messages = {
       other: "{count} nederlagen voor beide spelers (tijd voorbij)",
     }),
     history: {
+      commander: "Commander",
       title: "Duelgeschiedenis",
       empty: "Nog geen duel gespeeld.",
       date: "Datum",
@@ -603,6 +636,7 @@ export const nl: Messages = {
     },
   },
   friends: {
+    challengeCommanderTitle: "Uitdagen voor Commander (potje met 2 spelers)",
     title: "Vrienden",
     buttonBadge: p({ one: "Vrienden ({count} nieuw)", other: "Vrienden ({count} nieuw)" }),
     messageFrom: "Bericht van {name}",
@@ -650,6 +684,16 @@ export const nl: Messages = {
     declineShort: "Weigeren",
   },
   judge: {
+    alert: {
+      title: "Nieuwe judge-oproep",
+      text: "{game}: {players}",
+      open: "Oproepen bekijken",
+    },
+    games: {
+      title: "Spellen die ik als judge behandel",
+      atLeastOne: "Kies minstens één spel.",
+      saved: "Spellen opgeslagen.",
+    },
     title: "Judge-oproepen",
     intro: "De lijst wordt live bijgewerkt. Neem een oproep aan om het duel te betreden: je ziet beide speelvelden en kunt met de spelers praten.",
     calls: "Oproepen",
@@ -696,5 +740,58 @@ export const nl: Messages = {
       micError: "Microfoon niet beschikbaar: sta hem toe in de browserinstellingen.",
       callEnded: "Oproep beëindigd: terug naar het overzicht van oproepen.",
     },
+  },
+  games: {
+    choose: "Spel",
+    YUGIOH: "Yu-Gi-Oh!",
+    MTG_COMMANDER: "Magic: Commander",
+  },
+  commander: {
+    players: p({ one: "{count} speler", other: "{count} spelers" }),
+    seat: "Speler {seat}",
+    me: "Ik",
+    life: "Levenspunten",
+    lifeOf: "Levenspunten van {name}",
+    lifeAmount: "Aantal levenspunten",
+    poison: "Gif",
+    poisonOf: "Gif van {name}",
+    poisonMinus: "Een gifmarkering verwijderen",
+    poisonPlus: "Een gifmarkering toevoegen",
+    commanderDamageTitle: "Ontvangen commanderschade",
+    commanderDamageFrom: "Commander van {name}",
+    commanderMinus: "Eén schade van de commander van {name} verwijderen",
+    commanderPlus: "+{amount} schade van de commander van {name}",
+    commanderDamageHint: "Gevechtsschade van een commander gaat ook van je levenspunten af. 21 van één commander: je verliest.",
+    myCounters: "Mijn tellers",
+    eliminated: "Uitgeschakeld",
+    conceded: "Opgegeven",
+    concede: "Ik geef het potje op",
+    concedeConfirm: "Het potje opgeven? Je kunt niet meer spelen; de anderen spelen verder.",
+    phase: {
+      READY_CHECK: "Voorbereiding",
+      IN_PROGRESS: "Potje bezig",
+      RESULT_ENTRY: "Potje bezig",
+      AWAITING_CONFIRMATION: "Resultaat te bevestigen",
+      DISPUTED: "Resultaat betwist",
+      COMPLETED: "Potje afgelopen",
+      CANCELLED: "Potje geannuleerd",
+    },
+    readyText: "Plaats je camera boven je speelveld. Het potje begint wanneer alle spelers klaar zijn; in Commander is er geen klok. Antwoordt niet iedereen binnen 5 minuten, dan wordt het potje geannuleerd.",
+    waitingOthers: "Wachten op de andere spelers…",
+    inProgressText: "Maak aan het einde van het potje de winnaar (of een gelijkspel) bekend: de andere spelers moeten bevestigen.",
+    lastStanding: "{name} is de laatste die nog meedoet!",
+    declareNow: "Maak het resultaat bekend: de andere spelers moeten het bevestigen.",
+    declare: "Resultaat bekendmaken",
+    whoWon: "Wie heeft het potje gewonnen?",
+    draw: "Gelijkspel",
+    declaredWin: "Bekendgemaakte winnaar: {name}.",
+    declaredDraw: "Gelijkspel bekendgemaakt.",
+    confirmations: "Bevestigingen: {done}/{total}.",
+    disputedText: "Een speler heeft het bekendgemaakte resultaat betwist: een beheerder beslist op basis van het logboek van het potje.",
+    winOf: "Overwinning van {name}",
+    othersConceded: "Alle andere spelers hebben opgegeven.",
+    notRanked: "Commander-potje: nooit gerankt, geen rating gewijzigd.",
+    standings: "Rangschikking van het potje",
+    judgeCountersOf: "Tellers van {name}",
   },
 };

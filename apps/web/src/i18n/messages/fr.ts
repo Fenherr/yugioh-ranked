@@ -33,7 +33,7 @@ export const fr = {
     logout: "Déconnexion",
   },
   footer: {
-    tagline: "Site de fans non officiel, sans lien avec Konami.",
+    tagline: "Site de fans non officiel, sans lien avec Konami ni Wizards of the Coast.",
     legalNav: "Informations légales",
     language: "Langue",
     links: {
@@ -47,6 +47,28 @@ export const fr = {
     frenchOnly: "Cette page n'existe qu'en français ; la version française fait foi.",
   },
   home: {
+    mtg: {
+      title: "Vos parties de Magic en vrai, <accent>à distance</accent>.",
+      subtitle: "Commander à 2, 3 ou 4 joueurs, avec vos propres decks, par webcam. Une partie, sans chrono.",
+      features: {
+        pods: {
+          title: "2, 3 ou 4 joueurs",
+          text: "Choisissez la taille de la table : la partie démarre dès qu'elle est complète.",
+        },
+        webcam: {
+          title: "Toutes les caméras",
+          text: "Les terrains de chaque adversaire s'affichent côte à côte. Rien à installer.",
+        },
+        counters: {
+          title: "PV, poison, commandant",
+          text: "Chacun tient ses compteurs, tout le monde les voit en direct : 21 blessures d'un commandant ou 10 poisons font perdre.",
+        },
+        noClock: {
+          title: "Sans chrono",
+          text: "Une seule partie, le temps qu'il faut. Le dernier en jeu l'emporte.",
+        },
+      },
+    },
     title: "Vos duels Yu-Gi-Oh! en vrai, <accent>à distance</accent>.",
     subtitle: "Jouez avec vos propres cartes face à un adversaire de votre niveau, par webcam. Grimpez dans le classement.",
     play: "Jouer maintenant",
@@ -165,6 +187,7 @@ export const fr = {
     RETRY: "Une erreur est survenue. Réessayez.",
   },
   errors: {
+    PLAYER_ELIMINATED: "Vous êtes éliminé : vos compteurs ne peuvent plus changer.",
     NOT_A_PLAYER: "Vous ne participez pas à ce match.",
     WRONG_STATUS: "Cette action n'est plus possible à ce stade du match.",
     ALREADY_READY: "Vous êtes déjà prêt.",
@@ -207,6 +230,7 @@ export const fr = {
     Maître: "Maître",
   },
   results: {
+    DRAW: "Partie nulle",
     WIN: "Victoire",
     LOSS: "Défaite",
     DOUBLE_LOSS: "Défaite des deux",
@@ -214,6 +238,12 @@ export const fr = {
     DISPUTED: "Litige",
   },
   play: {
+    commanderPlayed: "Parties jouées",
+    commanderTitle: "Chercher une partie de Commander",
+    commanderText: "Une seule partie, sans chrono, jamais classée. À 2 joueurs : 20 PV ; à 3 ou 4 : 40 PV. 21 blessures d'un même commandant ou 10 poisons font perdre.",
+    searchingCommander: p({ one: "Recherche d'une partie à {count} joueur…", other: "Recherche d'une partie à {count} joueurs…" }),
+    waiting: "{waiting}/{total} joueurs",
+    waitingLabel: "Joueurs dans la file",
     duelist: "Duelliste",
     duelistRank: "Duelliste · #{rank} au classement",
     viewProfile: "Voir mon profil",
@@ -454,6 +484,7 @@ export const fr = {
     thanks: "Merci d'avoir regardé !",
   },
   leaderboard: {
+    commanderNotice: "Magic : Commander se joue en non classé : il n'y a pas de classement. Les parties figurent dans l'historique de chaque profil.",
     intro: p({
       one: "Les joueurs apparaissent après leur match de placement.",
       other: "Les joueurs apparaissent après leurs {count} matchs de placement.",
@@ -478,6 +509,7 @@ export const fr = {
     placement: "En placement ({played}/{total} matchs)",
   },
   profile: {
+    commanderText: "Parties de Commander terminées (jamais classées).",
     private: {
       title: "Profil privé",
       text: "Ce profil est privé : seuls ses amis voient les statistiques et l'historique des matchs.",
@@ -509,6 +541,7 @@ export const fr = {
       other: "{count} défaites des deux joueurs (temps écoulé)",
     }),
     history: {
+      commander: "Commander",
       title: "Historique des matchs",
       empty: "Aucun match joué pour l'instant.",
       date: "Date",
@@ -604,6 +637,7 @@ export const fr = {
     },
   },
   friends: {
+    challengeCommanderTitle: "Défier en Commander (partie à 2 joueurs)",
     title: "Amis",
     buttonBadge: p({ one: "Amis ({count} nouveauté)", other: "Amis ({count} nouveautés)" }),
     messageFrom: "Message de {name}",
@@ -651,6 +685,16 @@ export const fr = {
     declineShort: "Refuser",
   },
   judge: {
+    alert: {
+      title: "Nouvel appel à un judge",
+      text: "{game} : {players}",
+      open: "Voir les appels",
+    },
+    games: {
+      title: "Jeux que j'arbitre",
+      atLeastOne: "Choisissez au moins un jeu.",
+      saved: "Jeux arbitrés enregistrés.",
+    },
     title: "Appels aux judges",
     intro: "La liste se met à jour en direct. Prenez un appel pour rejoindre le match : vous verrez les deux terrains et pourrez échanger avec les joueurs.",
     calls: "Appels",
@@ -697,6 +741,59 @@ export const fr = {
       micError: "Micro inaccessible : autorisez-le dans les réglages du navigateur.",
       callEnded: "Appel terminé : retour au tableau des appels.",
     },
+  },
+  games: {
+    choose: "Jeu",
+    YUGIOH: "Yu-Gi-Oh!",
+    MTG_COMMANDER: "Magic : Commander",
+  },
+  commander: {
+    players: p({ one: "{count} joueur", other: "{count} joueurs" }),
+    seat: "Joueur {seat}",
+    me: "Moi",
+    life: "Points de vie",
+    lifeOf: "PV de {name}",
+    lifeAmount: "Montant de PV",
+    poison: "Poison",
+    poisonOf: "Poison de {name}",
+    poisonMinus: "Retirer un marqueur poison",
+    poisonPlus: "Ajouter un marqueur poison",
+    commanderDamageTitle: "Blessures de commandant reçues",
+    commanderDamageFrom: "Commandant de {name}",
+    commanderMinus: "Retirer une blessure du commandant de {name}",
+    commanderPlus: "+{amount} blessure(s) du commandant de {name}",
+    commanderDamageHint: "Les blessures de combat d'un commandant sont aussi retirées de vos PV. 21 d'un même commandant : vous perdez.",
+    myCounters: "Mes compteurs",
+    eliminated: "Éliminé",
+    conceded: "Abandon",
+    concede: "J'abandonne la partie",
+    concedeConfirm: "Abandonner la partie ? Vous ne pourrez plus jouer, les autres continuent.",
+    phase: {
+      READY_CHECK: "Préparation",
+      IN_PROGRESS: "Partie en cours",
+      RESULT_ENTRY: "Partie en cours",
+      AWAITING_CONFIRMATION: "Résultat à confirmer",
+      DISPUTED: "Résultat contesté",
+      COMPLETED: "Partie terminée",
+      CANCELLED: "Partie annulée",
+    },
+    readyText: "Placez votre caméra au-dessus de votre terrain. La partie commence quand tous les joueurs sont prêts ; pas de chrono en Commander. Sans réponse de tous sous 5 minutes, la partie est annulée.",
+    waitingOthers: "En attente des autres joueurs…",
+    inProgressText: "À la fin de la partie, annoncez le vainqueur (ou une partie nulle) : les autres joueurs devront confirmer.",
+    lastStanding: "{name} est le dernier en jeu !",
+    declareNow: "Annoncez le résultat : les autres joueurs devront le confirmer.",
+    declare: "Annoncer le résultat",
+    whoWon: "Qui a gagné la partie ?",
+    draw: "Partie nulle",
+    declaredWin: "Victoire annoncée : {name}.",
+    declaredDraw: "Partie nulle annoncée.",
+    confirmations: "Confirmations : {done}/{total}.",
+    disputedText: "Un joueur a contesté le résultat annoncé : un administrateur va trancher d'après le journal de la partie.",
+    winOf: "Victoire de {name}",
+    othersConceded: "Tous les autres joueurs ont abandonné.",
+    notRanked: "Partie de Commander : jamais classée, aucune cote modifiée.",
+    standings: "Classement de la partie",
+    judgeCountersOf: "Compteurs de {name}",
   },
 };
 

@@ -39,6 +39,12 @@ export default function MentionsLegalesPage() {
         leurs propres cartes physiques, filmées par leur webcam.
       </p>
       <p>
+        {SITE_NAME} est un contenu de fans non officiel autorisé par la Politique sur le contenu de fans de Wizards of the
+        Coast. Il n&apos;est ni approuvé ni soutenu par Wizards. Certaines parties des matériaux utilisés sont la propriété de
+        Wizards of the Coast. ©Wizards of the Coast LLC. Magic: The Gathering et Commander sont des marques de Wizards of the
+        Coast LLC.
+      </p>
+      <p>
         La structure du site, ses textes et son code sont la propriété de l&apos;éditeur. Toute reproduction sans
         autorisation est interdite.
       </p>

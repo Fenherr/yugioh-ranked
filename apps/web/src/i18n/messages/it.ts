@@ -32,7 +32,7 @@ export const it: Messages = {
     logout: "Esci",
   },
   footer: {
-    tagline: "Sito di fan non ufficiale, non affiliato a Konami.",
+    tagline: "Sito di fan non ufficiale, non affiliato a Konami né a Wizards of the Coast.",
     legalNav: "Informazioni legali",
     language: "Lingua",
     links: {
@@ -46,6 +46,28 @@ export const it: Messages = {
     frenchOnly: "Questa pagina è disponibile solo in francese; fa fede la versione francese.",
   },
   home: {
+    mtg: {
+      title: "Le tue partite di Magic dal vivo, <accent>a distanza</accent>.",
+      subtitle: "Commander a 2, 3 o 4 giocatori, con i tuoi mazzi, in webcam. Una partita, senza timer.",
+      features: {
+        pods: {
+          title: "2, 3 o 4 giocatori",
+          text: "Scegli la dimensione del tavolo: la partita inizia appena è completo.",
+        },
+        webcam: {
+          title: "Tutte le telecamere",
+          text: "Il campo di ogni avversario è mostrato affiancato. Niente da installare.",
+        },
+        counters: {
+          title: "Vita, veleno, comandante",
+          text: "Ognuno gestisce i propri segnalini e tutti li vedono in diretta: 21 danni da un comandante o 10 veleni ti fanno perdere.",
+        },
+        noClock: {
+          title: "Senza timer",
+          text: "Una sola partita, il tempo che serve. Vince l'ultimo rimasto in gioco.",
+        },
+      },
+    },
     title: "I tuoi veri duelli di Yu-Gi-Oh!, <accent>a distanza</accent>.",
     subtitle: "Gioca con le tue carte contro un avversario del tuo livello, via webcam. Scala la classifica.",
     play: "Gioca ora",
@@ -164,6 +186,7 @@ export const it: Messages = {
     RETRY: "Si è verificato un errore. Riprova.",
   },
   errors: {
+    PLAYER_ELIMINATED: "Sei eliminato: i tuoi segnalini non possono più cambiare.",
     NOT_A_PLAYER: "Non partecipi a questo duello.",
     WRONG_STATUS: "Questa azione non è più possibile in questa fase del duello.",
     ALREADY_READY: "Sei già pronto.",
@@ -206,6 +229,7 @@ export const it: Messages = {
     Maître: "Maestro",
   },
   results: {
+    DRAW: "Pareggio",
     WIN: "Vittoria",
     LOSS: "Sconfitta",
     DOUBLE_LOSS: "Doppia sconfitta",
@@ -213,6 +237,12 @@ export const it: Messages = {
     DISPUTED: "Contestato",
   },
   play: {
+    commanderPlayed: "Partite giocate",
+    commanderTitle: "Cerca una partita di Commander",
+    commanderText: "Una sola partita, senza timer, mai classificata. In 2: 20 punti vita; in 3 o 4: 40. 21 danni da combattimento di uno stesso comandante o 10 segnalini veleno ti fanno perdere.",
+    searchingCommander: p({ one: "Ricerca di una partita a {count} giocatore…", other: "Ricerca di una partita a {count} giocatori…" }),
+    waiting: "{waiting}/{total} giocatori",
+    waitingLabel: "Giocatori in coda",
     duelist: "Duellante",
     duelistRank: "Duellante · n. {rank} in classifica",
     viewProfile: "Vedi il mio profilo",
@@ -453,6 +483,7 @@ export const it: Messages = {
     thanks: "Grazie per aver guardato!",
   },
   leaderboard: {
+    commanderNotice: "Magic: Commander si gioca sempre senza classifica: non c'è una classifica. Le partite compaiono nello storico di ogni profilo.",
     intro: p({
       one: "I giocatori compaiono dopo il loro duello di piazzamento.",
       other: "I giocatori compaiono dopo i loro {count} duelli di piazzamento.",
@@ -477,6 +508,7 @@ export const it: Messages = {
     placement: "In piazzamento ({played}/{total} duelli)",
   },
   profile: {
+    commanderText: "Partite di Commander terminate (mai classificate).",
     private: {
       title: "Profilo privato",
       text: "Questo profilo è privato: solo gli amici vedono le statistiche e lo storico dei duelli.",
@@ -508,6 +540,7 @@ export const it: Messages = {
       other: "{count} sconfitte per entrambi (tempo scaduto)",
     }),
     history: {
+      commander: "Commander",
       title: "Storico dei duelli",
       empty: "Ancora nessun duello giocato.",
       date: "Data",
@@ -603,6 +636,7 @@ export const it: Messages = {
     },
   },
   friends: {
+    challengeCommanderTitle: "Sfida a Commander (partita a 2 giocatori)",
     title: "Amici",
     buttonBadge: p({ one: "Amici ({count} novità)", other: "Amici ({count} novità)" }),
     messageFrom: "Messaggio da {name}",
@@ -650,6 +684,16 @@ export const it: Messages = {
     declineShort: "Rifiuta",
   },
   judge: {
+    alert: {
+      title: "Nuova chiamata a un judge",
+      text: "{game}: {players}",
+      open: "Vedi le chiamate",
+    },
+    games: {
+      title: "Giochi che arbitro",
+      atLeastOne: "Scegli almeno un gioco.",
+      saved: "Giochi salvati.",
+    },
     title: "Chiamate ai giudici",
     intro: "La lista si aggiorna in diretta. Prendi una chiamata per entrare nel duello: vedrai i due campi e potrai parlare con i giocatori.",
     calls: "Chiamate",
@@ -696,5 +740,58 @@ export const it: Messages = {
       micError: "Microfono non disponibile: consentilo nelle impostazioni del browser.",
       callEnded: "Chiamata terminata: ritorno al pannello delle chiamate.",
     },
+  },
+  games: {
+    choose: "Gioco",
+    YUGIOH: "Yu-Gi-Oh!",
+    MTG_COMMANDER: "Magic: Commander",
+  },
+  commander: {
+    players: p({ one: "{count} giocatore", other: "{count} giocatori" }),
+    seat: "Giocatore {seat}",
+    me: "Io",
+    life: "Punti vita",
+    lifeOf: "Punti vita di {name}",
+    lifeAmount: "Quantità di punti vita",
+    poison: "Veleno",
+    poisonOf: "Veleno di {name}",
+    poisonMinus: "Togli un segnalino veleno",
+    poisonPlus: "Aggiungi un segnalino veleno",
+    commanderDamageTitle: "Danni da comandante subiti",
+    commanderDamageFrom: "Comandante di {name}",
+    commanderMinus: "Togli un danno del comandante di {name}",
+    commanderPlus: "+{amount} danno/i dal comandante di {name}",
+    commanderDamageHint: "I danni da combattimento di un comandante vengono tolti anche dai tuoi punti vita. 21 da uno stesso comandante: perdi.",
+    myCounters: "I miei segnalini",
+    eliminated: "Eliminato",
+    conceded: "Ritirato",
+    concede: "Abbandono la partita",
+    concedeConfirm: "Abbandonare la partita? Non potrai più giocare, gli altri continuano.",
+    phase: {
+      READY_CHECK: "Preparazione",
+      IN_PROGRESS: "Partita in corso",
+      RESULT_ENTRY: "Partita in corso",
+      AWAITING_CONFIRMATION: "Risultato da confermare",
+      DISPUTED: "Risultato contestato",
+      COMPLETED: "Partita terminata",
+      CANCELLED: "Partita annullata",
+    },
+    readyText: "Posiziona la telecamera sopra il tuo campo. La partita inizia quando tutti i giocatori sono pronti; in Commander non c'è timer. Se non rispondono tutti entro 5 minuti, la partita viene annullata.",
+    waitingOthers: "In attesa degli altri giocatori…",
+    inProgressText: "A fine partita, annuncia il vincitore (o un pareggio): gli altri giocatori dovranno confermare.",
+    lastStanding: "{name} è l'ultimo rimasto in gioco!",
+    declareNow: "Annuncia il risultato: gli altri giocatori dovranno confermarlo.",
+    declare: "Annuncia il risultato",
+    whoWon: "Chi ha vinto la partita?",
+    draw: "Pareggio",
+    declaredWin: "Vincitore annunciato: {name}.",
+    declaredDraw: "Pareggio annunciato.",
+    confirmations: "Conferme: {done}/{total}.",
+    disputedText: "Un giocatore ha contestato il risultato annunciato: un amministratore deciderà in base al registro della partita.",
+    winOf: "Vittoria di {name}",
+    othersConceded: "Tutti gli altri giocatori si sono ritirati.",
+    notRanked: "Partita di Commander: mai classificata, nessun punteggio modificato.",
+    standings: "Classifica della partita",
+    judgeCountersOf: "Segnalini di {name}",
   },
 };

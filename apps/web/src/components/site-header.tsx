@@ -1,10 +1,13 @@
 "use client";
 
 import { Gavel, LogOut, Settings, Shield, Swords, User } from "lucide-react";
+import type { JudgeCallSummary } from "@ygo/shared";
 import Link from "next/link";
-import { useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { FriendsPanel } from "@/components/friends/friends-panel";
+import { GameSwitcher } from "@/components/game-switcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -18,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useT } from "@/i18n/client";
 import { signOut, useSession } from "@/lib/auth-client";
-import { useSocketEvent } from "@/lib/realtime";
+import { useSocket, useSocketEvent } from "@/lib/realtime";
 import { playSound } from "@/lib/sounds";
 import { SITE_NAME } from "@/lib/site";
 
@@ -43,7 +46,9 @@ export function SiteHeader() {
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <GameSwitcher />
           <JudgeLink />
+          <JudgeCallAlert />
           <Friends />
           <UserArea />
         </div>
@@ -62,6 +67,62 @@ function JudgeLink() {
       <Gavel className="text-primary" /> <span className="max-sm:hidden">{t("nav.judge")}</span>
     </Link>
   );
+}
+
+/** Judges et admins : son et notification à chaque nouvel appel (jeux qu'ils arbitrent), sauf pendant leur propre match. */
+function JudgeCallAlert() {
+  const { data: session } = useSession();
+  const role = session?.user.role;
+  if (role !== "judge" && role !== "admin") return null;
+  return <JudgeCallWatcher />;
+}
+
+function JudgeCallWatcher() {
+  const t = useT();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { socket, connected } = useSocket();
+  // Appels déjà connus (null avant la première liste : les appels existants ne sonnent pas).
+  const known = useRef<Set<string> | null>(null);
+  const activeMatchId = useRef<string | null>(null);
+  const onJudgeBoard = pathname === "/judge";
+
+  useEffect(() => {
+    if (!connected) return;
+    socket.emit("session:get", (response) => {
+      if (response.ok) activeMatchId.current = response.data.activeMatchId;
+    });
+    socket.emit("judge:subscribe", (response) => {
+      if (response.ok) known.current = new Set(response.data.filter((c) => c.status === "OPEN").map((c) => c.id));
+    });
+  }, [socket, connected]);
+
+  useSocketEvent(
+    "session:active-match",
+    useCallback((payload: { matchId: string } | null) => {
+      activeMatchId.current = payload?.matchId ?? null;
+    }, []),
+  );
+  useSocketEvent(
+    "judge:calls",
+    useCallback(
+      (calls: JudgeCallSummary[]) => {
+        const open = calls.filter((c) => c.status === "OPEN");
+        const fresh = known.current ? open.filter((c) => !known.current!.has(c.id)) : [];
+        known.current = new Set(open.map((c) => c.id));
+        // Un judge qui joue lui-même un match n'est pas dérangé.
+        if (fresh.length === 0 || activeMatchId.current) return;
+        playSound("judge");
+        if (onJudgeBoard) return;
+        toast(t("judge.alert.title"), {
+          description: t("judge.alert.text", { game: t(`games.${fresh[0].game}`), players: fresh[0].players.join(", ") }),
+          action: { label: t("judge.alert.open"), onClick: () => router.push("/judge") },
+        });
+      },
+      [onJudgeBoard, router, t],
+    ),
+  );
+  return null;
 }
 
 function Friends() {

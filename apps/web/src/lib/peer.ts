@@ -17,6 +17,8 @@ type Options = {
   localStream: MediaStream | null;
   micMuted: boolean;
   enabled: boolean;
+  /** Débit vidéo maximal envoyé à cet adversaire (parties à 3-4 joueurs : la connexion montante est partagée). */
+  maxBitrate?: number;
 };
 
 const FAILED_RESET_MS = 5_000;
@@ -37,6 +39,7 @@ export function usePeerConnection({
   localStream,
   micMuted,
   enabled,
+  maxBitrate,
 }: Options) {
   const [iceServers, setIceServers] = useState<IceServer[] | null>(null);
   // Présence par joueur : l'annonce peut arriver avant que l'on connaisse l'adversaire (avant l'état du match).
@@ -52,7 +55,11 @@ export function usePeerConnection({
   const micMutedRef = useRef(micMuted);
   const localStreamRef = useRef(localStream);
 
-  const send = useCallback((signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal }), [socket, matchId]);
+  // Signaux adressés à l'adversaire : à 3-4 joueurs, chaque paire de joueurs a sa propre connexion.
+  const send = useCallback(
+    (signal: RtcSignal) => socket.emit("rtc:signal", { matchId, signal, to: opponentId }),
+    [socket, matchId, opponentId],
+  );
 
   // Serveurs STUN/TURN, redemandés à chaque reconnexion au serveur (les identifiants TURN expirent).
   useEffect(() => {
@@ -166,6 +173,7 @@ export function usePeerConnection({
       switch (pc.connectionState) {
         case "connected":
           send({ kind: "media", micMuted: micMutedRef.current, cameraOn: true });
+          if (maxBitrate) void limitVideoBitrate(pc, maxBitrate);
           break;
         case "disconnected":
           pc.restartIce();
@@ -245,7 +253,7 @@ export function usePeerConnection({
       setRemoteStream(null);
       setConnectionState("new");
     };
-  }, [active, iceServers, generation, polite, send]);
+  }, [active, iceServers, generation, polite, send, maxBitrate]);
 
   const status: PeerStatus = !active
     ? "waiting"
@@ -262,4 +270,19 @@ export function usePeerConnection({
   }, [micMuted, status, send]);
 
   return { remoteStream, status, opponentPresent, remoteMedia };
+}
+
+/** Plafonne le débit de la vidéo envoyée sur cette connexion (sans renégociation). */
+async function limitVideoBitrate(pc: RTCPeerConnection, maxBitrate: number) {
+  for (const sender of pc.getSenders()) {
+    if (sender.track?.kind !== "video") continue;
+    const parameters = sender.getParameters();
+    if (!parameters.encodings?.length) parameters.encodings = [{}];
+    parameters.encodings[0].maxBitrate = maxBitrate;
+    try {
+      await sender.setParameters(parameters);
+    } catch (error) {
+      console.warn("Débit vidéo non modifiable", error);
+    }
+  }
 }

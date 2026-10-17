@@ -38,6 +38,7 @@ import {
   useSocket,
   useSocketEvent,
 } from "@/lib/realtime";
+import { useGame } from "@/lib/game";
 import { playSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,7 @@ const EMPTY: FriendsSnapshot = { friends: [], requests: [] };
  */
 export function FriendsPanel({ userId }: { userId: string }) {
   const t = useT();
+  const game = useGame();
   const router = useRouter();
   const pathname = usePathname();
   const { socket, connected } = useSocket();
@@ -170,9 +172,11 @@ export function FriendsPanel({ userId }: { userId: string }) {
     ),
   );
 
+  // Défi dans le jeu choisi dans l'en-tête (Commander : partie à 2 joueurs).
   async function challenge(friend: Friend) {
     const response = await socket.emitWithAck("challenge:send", {
       userId: friend.id,
+      game,
     });
     if (response.ok) setOutgoing(response.data);
     else toast.error(actionErrorMessage(response.error));
@@ -342,6 +346,7 @@ function ListView({
   onCancelChallenge,
 }: ListProps) {
   const t = useT();
+  const game = useGame();
   const [username, setUsername] = useState("");
   const [pending, setPending] = useState(false);
   const now = useServerClock(0);
@@ -527,7 +532,7 @@ function ListView({
                       variant="outline"
                       onClick={() => onChallenge(friend)}
                       aria-label={t("friends.challenge", { name: friend.username })}
-                      title={t("friends.challengeTitle")}
+                      title={game === "MTG_COMMANDER" ? t("friends.challengeCommanderTitle") : t("friends.challengeTitle")}
                     >
                       <Swords />
                     </Button>
@@ -795,7 +800,7 @@ function ChallengeCard({
         {t("friends.challenged", { name: challenge.fromName })}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {t("friends.challengeExpires", { time: formatCountdown(remaining) })}
+        {t(`games.${challenge.game ?? "YUGIOH"}`)} · {t("friends.challengeExpires", { time: formatCountdown(remaining) })}
       </p>
       <div className="mt-3 flex gap-2">
         <Button size="sm" className="flex-1" onClick={() => onRespond(true)}>

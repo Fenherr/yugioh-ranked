@@ -1,21 +1,22 @@
 "use client";
 
-import type { JudgeCallSummary } from "@ygo/shared";
+import { GAMES, type GameKind, type JudgeCallSummary } from "@ygo/shared";
 import { Bell, Eye, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
-import { actionErrorMessage, useServerClock, useSocket } from "@/lib/realtime";
+import { actionErrorMessage, type RealtimeSocket, useServerClock, useSocket } from "@/lib/realtime";
+import { setJudgeGamesAction } from "./actions";
 
 const waited = (t: ReturnType<typeof useT>, iso: string, now: number) => {
   const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
   return minutes < 1 ? t("judge.justNow") : t("judge.minutesAgo", { count: minutes });
 };
 
-export function JudgeDashboard({ userId }: { userId: string }) {
+export function JudgeDashboard({ userId, initialGames }: { userId: string; initialGames: GameKind[] }) {
   const t = useT();
   const router = useRouter();
   const { socket, connected } = useSocket();
@@ -64,19 +65,37 @@ export function JudgeDashboard({ userId }: { userId: string }) {
     else toast.error(actionErrorMessage(response.error));
   }
 
+  const gamePicker = (
+    <JudgeGames
+      socket={socket}
+      initial={initialGames}
+      onSaved={(next) => setCalls(next)}
+    />
+  );
+
   if (!calls) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> {t("judge.connecting")}
+      <div className="flex flex-col gap-4">
+        {gamePicker}
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> {t("judge.connecting")}
+        </div>
       </div>
     );
   }
 
   if (calls.length === 0) {
-    return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("judge.none")}</p>;
+    return (
+      <div className="flex flex-col gap-4">
+        {gamePicker}
+        <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("judge.none")}</p>
+      </div>
+    );
   }
 
   return (
+    <div className="flex flex-col gap-4">
+    {gamePicker}
     <ul className="flex flex-col gap-3">
       {calls.map((call) => {
         const mine = call.judge?.id === userId;
@@ -87,7 +106,8 @@ export function JudgeDashboard({ userId }: { userId: string }) {
           >
             <div className="min-w-0 flex-1">
               <p className="font-medium">
-                {call.players[0]} <span className="text-muted-foreground">vs</span> {call.players[1]}
+                <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal">{t(`games.${call.game}`)}</span>
+                {call.players.join(" · ")}
               </p>
               <p className="text-xs text-muted-foreground">
                 {t("judge.calledBy", { name: call.openedBy, when: waited(t, call.createdAt, now) })}
@@ -108,5 +128,55 @@ export function JudgeDashboard({ userId }: { userId: string }) {
       })}
       {open.length === 0 && <li className="text-center text-xs text-muted-foreground">{t("judge.allTaken")}</li>}
     </ul>
+    </div>
+  );
+}
+
+/** Jeux arbitrés : seuls les appels de ces jeux arrivent (liste et alertes sonores). */
+function JudgeGames({
+  socket,
+  initial,
+  onSaved,
+}: {
+  socket: RealtimeSocket;
+  initial: GameKind[];
+  onSaved: (calls: JudgeCallSummary[]) => void;
+}) {
+  const t = useT();
+  const [games, setGames] = useState(initial);
+  const [pending, startTransition] = useTransition();
+
+  function toggle(game: GameKind, checked: boolean) {
+    const next = checked ? [...games, game] : games.filter((g) => g !== game);
+    if (next.length === 0) return void toast.error(t("judge.games.atLeastOne"));
+    setGames(next);
+    startTransition(async () => {
+      const result = await setJudgeGamesAction(next);
+      if (!result.ok) {
+        setGames(games);
+        return void toast.error(t("settings.notSaved"));
+      }
+      // Nouvel abonnement : le serveur relit les jeux choisis et renvoie la liste filtrée.
+      socket.emit("judge:subscribe", (response) => response.ok && onSaved(response.data));
+      toast.success(t("judge.games.saved"));
+    });
+  }
+
+  return (
+    <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-sm">
+      <legend className="px-1 text-xs text-muted-foreground">{t("judge.games.title")}</legend>
+      {GAMES.map((game) => (
+        <label key={game} className="flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={games.includes(game)}
+            disabled={pending}
+            onChange={(event) => toggle(game, event.target.checked)}
+          />
+          {t(`games.${game}`)}
+        </label>
+      ))}
+    </fieldset>
   );
 }

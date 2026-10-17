@@ -6,8 +6,23 @@ import { useRef, useState } from "react";
 import { StreamVideo } from "@/app/[lang]/match/[id]/video-stage";
 import { useT } from "@/i18n/client";
 
-/** Vidéo d'un joueur vue par un judge ou un spectateur, avec ses PV et ses manches. */
-export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer; stream: MediaStream | null; lp: number; games: number }) {
+/**
+ * Vidéo d'un joueur vue par un judge ou un spectateur, avec ses PV et ses manches (Yu-Gi-Oh!),
+ * ou les compteurs passés en `children` (Commander).
+ */
+export function PlayerFeed({
+  player,
+  stream,
+  lp = 0,
+  games = 0,
+  children,
+}: {
+  player: PublicPlayer;
+  stream: MediaStream | null;
+  lp?: number;
+  games?: number;
+  children?: React.ReactNode;
+}) {
   const t = useT();
   const [muted, setMuted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -46,6 +61,7 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
           </div>
         )}
       </div>
+      {children ?? (
       <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
         <span className="font-mono text-2xl font-bold tabular-nums" aria-label={t("lp.of", { name: player.username })}>
           {lp.toLocaleString(t.intl)}
@@ -54,6 +70,7 @@ export function PlayerFeed({ player, stream, lp, games }: { player: PublicPlayer
           {t("lp.games")} <strong className="text-foreground">{games}</strong>
         </span>
       </div>
+      )}
     </div>
   );
 }

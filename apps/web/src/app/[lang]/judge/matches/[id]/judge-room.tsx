@@ -1,6 +1,6 @@
 "use client";
 
-import { JUDGE_EXTENSIONS_MIN, type MatchOutcome, type PublicMatch, STARTING_LP } from "@ygo/shared";
+import { type AnyMatch, JUDGE_EXTENSIONS_MIN, type MatchOutcome, type PublicMatch, STARTING_LP } from "@ygo/shared";
 import { Clock, Gavel, Loader2, Mic, MicOff, Timer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,11 +14,13 @@ import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSock
 import { useSpectatorFeeds } from "@/lib/spectate";
 import { cn } from "@/lib/utils";
 import { PlayerFeed } from "@/components/player-feed";
+import { SeatSummary } from "@/components/commander/counters";
+import { CommanderJudgeTools } from "./commander-tools";
 
 export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userId: string; isAdmin: boolean }) {
   const t = useT();
   const { socket, connected } = useSocket();
-  const [match, setMatch] = useState<PublicMatch | null>(null);
+  const [match, setMatch] = useState<AnyMatch | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const now = useServerClock(offset);
@@ -41,7 +43,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
   useSocketEvent(
     "match:state",
     useCallback(
-      (state: PublicMatch) => {
+      (state: AnyMatch) => {
         if (state.id !== matchId) return;
         setMatch(state);
         setOffset(new Date(state.serverNow).getTime() - Date.now());
@@ -72,7 +74,7 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
   }
 
   const canAct = isAdmin || mine;
-  const deadline = match.status === "IN_PROGRESS" ? match.endsAt : match.phaseDeadline;
+  const deadline = match.status === "IN_PROGRESS" ? (match.game === "YUGIOH" ? match.endsAt : null) : match.phaseDeadline;
   const remaining = deadline ? new Date(deadline).getTime() - now : null;
 
   return (
@@ -82,25 +84,31 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
           ← {t("judge.calls")}
         </Link>
         <div>
-          <p className="text-sm text-muted-foreground">{t("judge.room.metaTitle")} · {t(`match.phase.${match.status}`)}</p>
-          <h1 className="text-xl font-semibold">
-            {match.players[0].username} <span className="text-muted-foreground">vs</span> {match.players[1].username}
-          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t("judge.room.metaTitle")} · {t(`games.${match.game}`)} · {t(`match.phase.${match.status}`)}
+          </p>
+          <h1 className="text-xl font-semibold">{match.players.map((p) => p.username).join(" vs ")}</h1>
         </div>
         {remaining !== null && (
           <div className="ml-auto flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-2xl tabular-nums">
             <Clock className="size-5" />
             {formatCountdown(remaining)}
-            {match.extensionMs > 0 && <span className="text-sm text-primary">+{Math.round(match.extensionMs / 60_000)} min</span>}
+            {match.game === "YUGIOH" && match.extensionMs > 0 && <span className="text-sm text-primary">+{Math.round(match.extensionMs / 60_000)} min</span>}
           </div>
         )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-          {match.players.map((player, slot) => (
-            <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
-          ))}
+          {match.game === "MTG_COMMANDER"
+            ? match.players.map((player, seat) => (
+                <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null}>
+                  <SeatSummary live={match.live} seat={seat} players={match.players} compact className="rounded-lg border px-3 py-2" />
+                </PlayerFeed>
+              ))
+            : match.players.map((player, slot) => (
+                <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
+              ))}
         </div>
         <div className="flex flex-col gap-4">
           {canAct && <MicControl mic={mic} />}
@@ -108,7 +116,11 @@ export function JudgeRoom({ matchId, userId, isAdmin }: { matchId: string; userI
         </div>
       </div>
 
-      <JudgeTools match={match} canAct={canAct} socket={socket} />
+      {match.game === "MTG_COMMANDER" ? (
+        <CommanderJudgeTools match={match} canAct={canAct} socket={socket} header={<CallButtons match={match} canAct={canAct} socket={socket} />} />
+      ) : (
+        <JudgeTools match={match} canAct={canAct} socket={socket} />
+      )}
     </div>
   );
 }
@@ -157,6 +169,34 @@ function MicControl({ mic }: { mic: JudgeMic }) {
       <p className="text-xs text-muted-foreground">
         {mic.error ? t("judge.room.micError") : mic.track && !mic.muted ? t("judge.room.micLive") : t("judge.room.micText")}
       </p>
+    </div>
+  );
+}
+
+/** Prise en charge et clôture de l'appel en cours (communes aux deux jeux). */
+function CallButtons({ match, canAct, socket }: { match: AnyMatch; canAct: boolean; socket: ReturnType<typeof useSocket>["socket"] }) {
+  const t = useT();
+  const [pending, setPending] = useState(false);
+  const call = match.judgeCall;
+  async function run(promise: Promise<{ ok: boolean; error?: Parameters<typeof actionErrorMessage>[0] }>, success: string) {
+    setPending(true);
+    const response = await promise;
+    setPending(false);
+    if (response.ok) toast.success(success);
+    else toast.error(actionErrorMessage(response.error!));
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {call?.status === "OPEN" && (
+        <Button disabled={pending} onClick={() => run(socket.emitWithAck("judge:take", { callId: call.id }), t("judge.room.taken"))}>
+          {t("judge.take")}
+        </Button>
+      )}
+      {call?.status === "TAKEN" && canAct && (
+        <Button variant="outline" disabled={pending} onClick={() => run(socket.emitWithAck("judge:close", { callId: call.id }), t("judge.room.closed"))}>
+          {t("judge.room.close")}
+        </Button>
+      )}
     </div>
   );
 }

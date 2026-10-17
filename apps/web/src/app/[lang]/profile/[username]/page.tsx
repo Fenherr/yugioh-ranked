@@ -15,6 +15,7 @@ import {
   getDiceStats,
   getMatchHistory,
   getProfile,
+  getCommanderStats,
   getRatingHistory,
   type HistoryEntry,
   type MatchResult,
@@ -69,11 +70,12 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
     );
   }
 
-  const [dice, ratingHistory, history, pastSeasons] = await Promise.all([
+  const [dice, ratingHistory, history, pastSeasons, commander] = await Promise.all([
     getDiceStats(profile.id),
     getRatingHistory(profile.id, season.startedAt),
     getMatchHistory(profile.id, page),
     getSeasonHistory(profile.id),
+    getCommanderStats(profile.id),
   ]);
 
   const chartPoints: ChartPoint[] =
@@ -105,6 +107,25 @@ async function ProfileContent({ params, searchParams }: Pick<Props, "params" | "
       </Card>
 
       {pastSeasons.length > 0 && <PastSeasons seasons={pastSeasons} />}
+
+      {commander.played > 0 && (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="text-sm">{t("games.MTG_COMMANDER")}</CardTitle>
+            <CardDescription className="text-xs">{t("profile.commanderText")}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex gap-8 text-sm">
+            <span>
+              <strong className="font-mono text-xl tabular-nums">{commander.played}</strong>{" "}
+              <span className="text-muted-foreground">{t("play.commanderPlayed")}</span>
+            </span>
+            <span>
+              <strong className="font-mono text-xl tabular-nums">{commander.wins}</strong>{" "}
+              <span className="text-muted-foreground">{t("play.wins")}</span>
+            </span>
+          </CardContent>
+        </Card>
+      )}
 
       <MatchHistory entries={history.entries} page={page} pages={history.pages} username={profile.username} />
     </>
@@ -233,6 +254,7 @@ const RESULT_STYLE: Record<MatchResult, string> = {
   WIN: "border-primary/40 bg-primary/10",
   LOSS: "border-destructive/40 bg-destructive/10",
   DOUBLE_LOSS: "border-destructive/40 bg-destructive/10",
+  DRAW: "border-border bg-muted",
   CANCELLED: "border-border",
   DISPUTED: "border-orange-400/50 bg-orange-400/10",
 };
@@ -314,13 +336,21 @@ async function MatchHistory({
                       {formatDate(t, entry.date)}
                     </td>
                     <td className="py-2 pr-3">
-                      {entry.opponent.username ? (
-                        <Link href={`/profile/${entry.opponent.username}`} className="hover:underline">
-                          {entry.opponent.displayName}
-                        </Link>
-                      ) : (
-                        entry.opponent.displayName
+                      {entry.game === "MTG_COMMANDER" && (
+                        <span className="mr-1.5 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{t("profile.history.commander")}</span>
                       )}
+                      {entry.opponents.map((opponent, i) => (
+                        <span key={i}>
+                          {i > 0 && ", "}
+                          {opponent.username ? (
+                            <Link href={`/profile/${opponent.username}`} className="hover:underline">
+                              {opponent.displayName}
+                            </Link>
+                          ) : (
+                            opponent.displayName
+                          )}
+                        </span>
+                      ))}
                       {/* Sur mobile, la date passe sous le nom de l'adversaire. */}
                       <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{formatDate(t, entry.date)}</span>
                     </td>

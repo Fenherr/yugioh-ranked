@@ -6,8 +6,9 @@ import { PLACEMENT_MATCHES, tierFor } from "@ygo/shared";
 import Link from "next/link";
 import { TierBadge } from "@/components/tier-badge";
 import { getT } from "@/i18n/server";
+import { getGame } from "@/lib/game-server";
 import { requireUser } from "@/lib/session";
-import { getRank } from "@/lib/stats";
+import { getCommanderStats, getRank } from "@/lib/stats";
 import { QueuePanel } from "./queue-panel";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +27,8 @@ export default function PlayPage() {
 
 async function PlayerDashboard() {
   const sessionUser = await requireUser();
-  const t = await getT();
+  const [t, game] = await Promise.all([getT(), getGame()]);
+  if (game === "MTG_COMMANDER") return <CommanderDashboard userId={sessionUser.id} />;
   const player = await prisma.user.findUniqueOrThrow({
     where: { id: sessionUser.id },
     select: { displayUsername: true, username: true, rating: true, matchesPlayed: true, wins: true, losses: true },
@@ -65,6 +67,44 @@ async function PlayerDashboard() {
         </CardHeader>
         <CardContent>
           <QueuePanel />
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+/** Magic : Commander — jamais classé : parties jouées, victoires, et recherche d'une partie à 2, 3 ou 4. */
+async function CommanderDashboard({ userId }: { userId: string }) {
+  const t = await getT();
+  const [player, stats] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { displayUsername: true, username: true } }),
+    getCommanderStats(userId),
+  ]);
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardDescription>{t("games.MTG_COMMANDER")}</CardDescription>
+          <CardTitle className="flex flex-wrap items-center gap-3 text-2xl">
+            {player.displayUsername ?? player.username}
+            <Link href={`/profile/${player.username}`} className="ml-auto text-sm font-normal text-primary hover:underline">
+              {t("play.viewProfile")}
+            </Link>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 gap-4 text-center">
+          <Stat label={t("play.commanderPlayed")} value={stats.played} />
+          <Stat label={t("play.wins")} value={stats.wins} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("play.commanderTitle")}</CardTitle>
+          <CardDescription>{t("play.commanderText")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <QueuePanel game="MTG_COMMANDER" />
         </CardContent>
       </Card>
     </>

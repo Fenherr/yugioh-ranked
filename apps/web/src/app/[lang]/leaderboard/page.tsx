@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentSeason, getPastSeasons, getSeasonStandings } from "@/lib/seasons";
 import { getT } from "@/i18n/server";
+import { getGame } from "@/lib/game-server";
 import { getSession } from "@/lib/session";
 import { getLeaderboard, getRank, parsePage, parseTier } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,10 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/[lan
 async function Leaderboard({ searchParams }: { searchParams: PageProps<"/[lang]/leaderboard">["searchParams"] }) {
   const params = await searchParams;
   const t = await getT();
+  // Commander se joue toujours en non classé : pas de classement pour Magic.
+  if ((await getGame()) === "MTG_COMMANDER") {
+    return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("leaderboard.commanderNotice")}</p>;
+  }
   const page = parsePage(params.page);
   const [current, past] = await Promise.all([getCurrentSeason(), getPastSeasons()]);
   const requested = Number.parseInt(String(params.saison ?? ""), 10);

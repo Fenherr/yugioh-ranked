@@ -1,7 +1,7 @@
 "use client";
 
-import { type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
-import { Handshake, Loader2, Swords, X } from "lucide-react";
+import { COMMANDER_PLAYER_COUNTS, commanderQueueSize, type GameKind, type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
+import { Handshake, Loader2, Swords, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 
-export function QueuePanel() {
+export function QueuePanel({ game = "YUGIOH" }: { game?: GameKind }) {
   const t = useT();
   const router = useRouter();
   const { socket, connected } = useSocket();
@@ -70,6 +70,25 @@ export function QueuePanel() {
     );
   }
 
+  if (status.inQueue && commanderQueueSize(status.mode)) {
+    const size = commanderQueueSize(status.mode)!;
+    const waited = now - new Date(status.since).getTime();
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-6 text-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+        <div>
+          <p className="font-medium">{t("play.searchingCommander", { count: size })}</p>
+          <p className="text-sm text-muted-foreground">
+            {formatCountdown(waited)} · <span aria-label={t("play.waitingLabel")}>{t("play.waiting", { waiting: status.waiting, total: size })}</span>
+          </p>
+        </div>
+        <Button variant="outline" onClick={leave} disabled={pending}>
+          <X /> {t("common.cancel")}
+        </Button>
+      </div>
+    );
+  }
+
   if (status.inQueue) {
     const waited = now - new Date(status.since).getTime();
     return (
@@ -86,6 +105,27 @@ export function QueuePanel() {
         <Button variant="outline" onClick={leave} disabled={pending}>
           <X /> {t("common.cancel")}
         </Button>
+      </div>
+    );
+  }
+
+  if (game === "MTG_COMMANDER") {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="grid gap-2 sm:grid-cols-3">
+          {COMMANDER_PLAYER_COUNTS.map((count) => (
+            <Button
+              key={count}
+              size="lg"
+              variant={count === 4 ? "default" : "outline"}
+              onClick={() => join(`COMMANDER_${count}` as QueueMode)}
+              disabled={!connected || pending}
+            >
+              <Users /> {t("commander.players", { count })}
+            </Button>
+          ))}
+        </div>
+        {!connected && <p className="text-center text-xs text-muted-foreground">{t("play.connecting")}</p>}
       </div>
     );
   }

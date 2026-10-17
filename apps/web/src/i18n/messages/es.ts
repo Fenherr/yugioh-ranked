@@ -32,7 +32,7 @@ export const es: Messages = {
     logout: "Cerrar sesión",
   },
   footer: {
-    tagline: "Sitio de fans no oficial, sin relación con Konami.",
+    tagline: "Sitio de fans no oficial, sin relación con Konami ni con Wizards of the Coast.",
     legalNav: "Información legal",
     language: "Idioma",
     links: {
@@ -46,6 +46,28 @@ export const es: Messages = {
     frenchOnly: "Esta página solo está disponible en francés; la versión francesa es la que hace fe.",
   },
   home: {
+    mtg: {
+      title: "Tus partidas de Magic en persona, <accent>a distancia</accent>.",
+      subtitle: "Commander a 2, 3 o 4 jugadores, con tus propios mazos, por webcam. Una partida, sin reloj.",
+      features: {
+        pods: {
+          title: "2, 3 o 4 jugadores",
+          text: "Elige el tamaño de la mesa: la partida empieza en cuanto está completa.",
+        },
+        webcam: {
+          title: "Todas las cámaras",
+          text: "El campo de cada rival se muestra uno al lado del otro. Nada que instalar.",
+        },
+        counters: {
+          title: "Vidas, veneno, comandante",
+          text: "Cada uno lleva sus contadores y todos los ven en directo: 21 daños de un comandante o 10 venenos te hacen perder.",
+        },
+        noClock: {
+          title: "Sin reloj",
+          text: "Una sola partida, el tiempo que haga falta. Gana el último que quede en juego.",
+        },
+      },
+    },
     title: "Tus duelos de Yu-Gi-Oh! reales, <accent>a distancia</accent>.",
     subtitle: "Juega con tus propias cartas contra un rival de tu nivel, por webcam. Escala en la clasificación.",
     play: "Jugar ahora",
@@ -164,6 +186,7 @@ export const es: Messages = {
     RETRY: "Se ha producido un error. Inténtalo de nuevo.",
   },
   errors: {
+    PLAYER_ELIMINATED: "Estás eliminado: tus contadores ya no pueden cambiar.",
     NOT_A_PLAYER: "No participas en este duelo.",
     WRONG_STATUS: "Esta acción ya no es posible en esta fase del duelo.",
     ALREADY_READY: "Ya estás listo.",
@@ -206,6 +229,7 @@ export const es: Messages = {
     Maître: "Maestro",
   },
   results: {
+    DRAW: "Empate",
     WIN: "Victoria",
     LOSS: "Derrota",
     DOUBLE_LOSS: "Doble derrota",
@@ -213,6 +237,12 @@ export const es: Messages = {
     DISPUTED: "En disputa",
   },
   play: {
+    commanderPlayed: "Partidas jugadas",
+    commanderTitle: "Buscar una partida de Commander",
+    commanderText: "Una sola partida, sin reloj, nunca clasificatoria. A 2 jugadores: 20 vidas; a 3 o 4: 40. 21 daños de combate de un mismo comandante o 10 contadores de veneno te hacen perder.",
+    searchingCommander: p({ one: "Buscando una partida de {count} jugador…", other: "Buscando una partida de {count} jugadores…" }),
+    waiting: "{waiting}/{total} jugadores",
+    waitingLabel: "Jugadores en la cola",
     duelist: "Duelista",
     duelistRank: "Duelista · n.º {rank} de la clasificación",
     viewProfile: "Ver mi perfil",
@@ -453,6 +483,7 @@ export const es: Messages = {
     thanks: "¡Gracias por mirar!",
   },
   leaderboard: {
+    commanderNotice: "Magic: Commander siempre se juega sin clasificación: no hay ranking. Las partidas aparecen en el historial de cada perfil.",
     intro: p({
       one: "Los jugadores aparecen tras su duelo de posicionamiento.",
       other: "Los jugadores aparecen tras sus {count} duelos de posicionamiento.",
@@ -477,6 +508,7 @@ export const es: Messages = {
     placement: "En posicionamiento ({played}/{total} duelos)",
   },
   profile: {
+    commanderText: "Partidas de Commander terminadas (nunca clasificatorias).",
     private: {
       title: "Perfil privado",
       text: "Este perfil es privado: solo sus amigos ven las estadísticas y el historial de duelos.",
@@ -508,6 +540,7 @@ export const es: Messages = {
       other: "{count} derrotas para ambos jugadores (tiempo agotado)",
     }),
     history: {
+      commander: "Commander",
       title: "Historial de duelos",
       empty: "Aún no has jugado ningún duelo.",
       date: "Fecha",
@@ -603,6 +636,7 @@ export const es: Messages = {
     },
   },
   friends: {
+    challengeCommanderTitle: "Desafiar a Commander (partida de 2 jugadores)",
     title: "Amigos",
     buttonBadge: p({ one: "Amigos ({count} novedad)", other: "Amigos ({count} novedades)" }),
     messageFrom: "Mensaje de {name}",
@@ -650,6 +684,16 @@ export const es: Messages = {
     declineShort: "Rechazar",
   },
   judge: {
+    alert: {
+      title: "Nueva llamada a un judge",
+      text: "{game}: {players}",
+      open: "Ver llamadas",
+    },
+    games: {
+      title: "Juegos que arbitro",
+      atLeastOne: "Elige al menos un juego.",
+      saved: "Juegos guardados.",
+    },
     title: "Llamadas a jueces",
     intro: "La lista se actualiza en directo. Atiende una llamada para unirte al duelo: verás los dos campos y podrás hablar con los jugadores.",
     calls: "Llamadas",
@@ -696,5 +740,58 @@ export const es: Messages = {
       micError: "Micro no disponible: permítelo en los ajustes del navegador.",
       callEnded: "Llamada terminada: vuelta al panel de llamadas.",
     },
+  },
+  games: {
+    choose: "Juego",
+    YUGIOH: "Yu-Gi-Oh!",
+    MTG_COMMANDER: "Magic: Commander",
+  },
+  commander: {
+    players: p({ one: "{count} jugador", other: "{count} jugadores" }),
+    seat: "Jugador {seat}",
+    me: "Yo",
+    life: "Vidas",
+    lifeOf: "Vidas de {name}",
+    lifeAmount: "Cantidad de vidas",
+    poison: "Veneno",
+    poisonOf: "Veneno de {name}",
+    poisonMinus: "Quitar un contador de veneno",
+    poisonPlus: "Añadir un contador de veneno",
+    commanderDamageTitle: "Daño de comandante recibido",
+    commanderDamageFrom: "Comandante de {name}",
+    commanderMinus: "Quitar un daño del comandante de {name}",
+    commanderPlus: "+{amount} daño(s) del comandante de {name}",
+    commanderDamageHint: "El daño de combate de un comandante también se resta de tus vidas. 21 de un mismo comandante: pierdes.",
+    myCounters: "Mis contadores",
+    eliminated: "Eliminado",
+    conceded: "Abandono",
+    concede: "Abandono la partida",
+    concedeConfirm: "¿Abandonar la partida? Ya no podrás jugar; los demás continúan.",
+    phase: {
+      READY_CHECK: "Preparación",
+      IN_PROGRESS: "Partida en curso",
+      RESULT_ENTRY: "Partida en curso",
+      AWAITING_CONFIRMATION: "Resultado por confirmar",
+      DISPUTED: "Resultado impugnado",
+      COMPLETED: "Partida terminada",
+      CANCELLED: "Partida cancelada",
+    },
+    readyText: "Coloca tu cámara sobre tu campo. La partida empieza cuando todos los jugadores están listos; en Commander no hay reloj. Si no responden todos en 5 minutos, la partida se cancela.",
+    waitingOthers: "Esperando a los demás jugadores…",
+    inProgressText: "Al final de la partida, anuncia el ganador (o un empate): los demás jugadores tendrán que confirmarlo.",
+    lastStanding: "¡{name} es el último en juego!",
+    declareNow: "Anuncia el resultado: los demás jugadores tendrán que confirmarlo.",
+    declare: "Anunciar el resultado",
+    whoWon: "¿Quién ha ganado la partida?",
+    draw: "Empate",
+    declaredWin: "Ganador anunciado: {name}.",
+    declaredDraw: "Empate anunciado.",
+    confirmations: "Confirmaciones: {done}/{total}.",
+    disputedText: "Un jugador ha impugnado el resultado anunciado: un administrador decidirá según el registro de la partida.",
+    winOf: "Victoria de {name}",
+    othersConceded: "Todos los demás jugadores han abandonado.",
+    notRanked: "Partida de Commander: nunca clasificatoria, ninguna puntuación modificada.",
+    standings: "Clasificación de la partida",
+    judgeCountersOf: "Contadores de {name}",
   },
 };

@@ -2,6 +2,7 @@
 
 import {
   type ActionError,
+  type AnyMatch,
   type ClientToServerEvents,
   type LiveCommand,
   liveWinner,
@@ -26,25 +27,32 @@ import { usePeerConnection } from "@/lib/peer";
 import { useSpectatorUplink } from "@/lib/spectate";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
+import { CommanderRoom } from "./commander-room";
 import { DeclareDialog } from "./declare-dialog";
 import { FullscreenLp, MyLp, OpponentLp, ScoreBar } from "./lp-panel";
 import { LocalPreview, RemoteVideo } from "./video-stage";
 
-type MatchEvent = Exclude<
+export type MatchEvent = Exclude<
   keyof ClientToServerEvents,
   "session:get" | "queue:join" | "queue:leave" | "match:join" | "live:action" | "rtc:ice-servers" | "rtc:signal"
 >;
 
 /** Phases pendant lesquelles caméras et micros restent actifs. */
-const MEDIA_STATUSES: PublicMatch["status"][] = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"];
+export const MEDIA_STATUSES: PublicMatch["status"][] = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"];
 
 type T = ReturnType<typeof useT>;
 
-/** `equalCameras` : réglage du joueur, sa caméra affichée à la même taille que celle de l'adversaire. */
+export type MatchAct = (event: MatchEvent, extra?: Record<string, unknown>) => Promise<boolean>;
+
+/**
+ * Salle d'un match : rejoint la salle, suit l'état diffusé par le serveur, puis affiche la salle du jeu
+ * (duel Yu-Gi-Oh! ou partie de Commander).
+ * `equalCameras` : réglage du joueur, sa caméra affichée à la même taille que celle des adversaires.
+ */
 export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: string; userId: string; equalCameras?: boolean }) {
   const t = useT();
   const { socket, connected } = useSocket();
-  const [match, setMatch] = useState<PublicMatch | null>(null);
+  const [match, setMatch] = useState<AnyMatch | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<ActionError | null>(null);
   const [pending, setPending] = useState(false);
@@ -63,7 +71,7 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
   useSocketEvent(
     "match:state",
     useCallback(
-      (state: PublicMatch) => {
+      (state: AnyMatch) => {
         if (state.id !== matchId) return;
         setMatch(state);
         setOffset(new Date(state.serverNow).getTime() - Date.now());
@@ -72,8 +80,8 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
     ),
   );
 
-  const act = useCallback(
-    async (event: MatchEvent, extra: Record<string, unknown> = {}) => {
+  const act: MatchAct = useCallback(
+    async (event, extra = {}) => {
       setPending(true);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload validé par le serveur
       const response = await (socket.emitWithAck as any)(event, { matchId, ...extra });
@@ -83,48 +91,6 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
     },
     [socket, matchId],
   );
-
-  const sendLive = useCallback(
-    async (command: LiveCommand) => {
-      const response = await socket.emitWithAck("live:action", { matchId, command });
-      if (!response.ok) toast.error(actionErrorMessage(response.error));
-      return response.ok;
-    },
-    [socket, matchId],
-  );
-
-  // Les hooks média sont appelés avant tout retour anticipé (règles des hooks).
-  const mySlot: Slot = match?.players[1].id === userId ? 1 : 0;
-  const opponentId = match?.players[mySlot === 0 ? 1 : 0].id ?? "";
-  const mediaActive = match !== null && MEDIA_STATUSES.includes(match.status);
-  const media = useLocalMedia(mediaActive);
-  const peer = usePeerConnection({
-    socket,
-    connected,
-    matchId,
-    opponentId,
-    polite: mySlot === 1,
-    localStream: media.stream,
-    micMuted: media.micMuted,
-    enabled: mediaActive && opponentId !== "",
-  });
-
-  // Les judges présents dans la salle reçoivent aussi la caméra et le micro du joueur.
-  const uplink = useSpectatorUplink({ socket, connected, matchId, localStream: media.stream, enabled: mediaActive });
-  // Ouvert / replié : conservé ici car le chat change de place à la fin du match.
-  const [chatOpen, setChatOpen] = useState(false);
-
-  // Raccourci clavier M : couper / rétablir le micro (hors saisie de texte).
-  const { toggleMic } = media;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === "m" || event.key === "M") toggleMic();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggleMic]);
 
   if (error) {
     return (
@@ -149,6 +115,48 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
       </div>
     );
   }
+
+  const props = { userId, act, pending, now, equalCameras };
+  if (match.game === "MTG_COMMANDER") return <CommanderRoom match={match} {...props} />;
+  return <YugiohRoom match={match} {...props} />;
+}
+
+type RoomProps = { userId: string; act: MatchAct; pending: boolean; now: number; equalCameras: boolean };
+
+function YugiohRoom({ match, userId, act, pending, now, equalCameras }: RoomProps & { match: PublicMatch }) {
+  const t = useT();
+  const { socket, connected } = useSocket();
+  const matchId = match.id;
+
+  const sendLive = useCallback(
+    async (command: LiveCommand) => {
+      const response = await socket.emitWithAck("live:action", { matchId, command });
+      if (!response.ok) toast.error(actionErrorMessage(response.error));
+      return response.ok;
+    },
+    [socket, matchId],
+  );
+
+  const mySlot: Slot = match.players[1].id === userId ? 1 : 0;
+  const opponentId = match.players[mySlot === 0 ? 1 : 0].id;
+  const mediaActive = MEDIA_STATUSES.includes(match.status);
+  const media = useLocalMedia(mediaActive);
+  const peer = usePeerConnection({
+    socket,
+    connected,
+    matchId,
+    opponentId,
+    polite: mySlot === 1,
+    localStream: media.stream,
+    micMuted: media.micMuted,
+    enabled: mediaActive,
+  });
+
+  // Les judges présents dans la salle reçoivent aussi la caméra et le micro du joueur.
+  const uplink = useSpectatorUplink({ socket, connected, matchId, localStream: media.stream, enabled: mediaActive });
+  // Ouvert / replié : conservé ici car le chat change de place à la fin du match.
+  const [chatOpen, setChatOpen] = useState(false);
+  useMicShortcut(media.toggleMic);
 
   const me = match.players.find((p) => p.id === userId)!;
   const opponent = match.players.find((p) => p.id !== userId)!;
@@ -300,7 +308,20 @@ export function MatchRoom({ matchId, userId, equalCameras = false }: { matchId: 
   );
 }
 
-function PlayerCard({ player, label, showReady }: { player: PublicPlayer; label: string; showReady: boolean }) {
+/** Raccourci clavier M : couper / rétablir le micro (hors saisie de texte). */
+export function useMicShortcut(toggleMic: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "m" || event.key === "M") toggleMic();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleMic]);
+}
+
+export function PlayerCard({ player, label, showReady }: { player: PublicPlayer; label: string; showReady: boolean }) {
   const t = useT();
   return (
     <Card size="sm">
@@ -521,7 +542,7 @@ function ResultPanel({ match, me }: { match: PublicMatch; me: PublicPlayer }) {
   );
 }
 
-function Panel({
+export function Panel({
   title,
   text,
   icon,
@@ -546,7 +567,7 @@ function Panel({
   );
 }
 
-function ConfirmButton({
+export function ConfirmButton({
   label,
   icon,
   confirmText,
@@ -575,7 +596,7 @@ function ConfirmButton({
   );
 }
 
-function BackButton({ label }: { label?: string }) {
+export function BackButton({ label }: { label?: string }) {
   const t = useT();
   return (
     <Link href="/play" className={buttonVariants({ size: "lg", variant: "outline" })}>

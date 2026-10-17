@@ -1,9 +1,10 @@
 "use client";
 
-import { type MatchOutcome, MAX_SPECTATORS, type PublicMatch } from "@ygo/shared";
+import { type AnyMatch, MAX_SPECTATORS } from "@ygo/shared";
 import { Clock, Eye, Loader2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { SeatSummary } from "@/components/commander/counters";
 import { PlayerFeed } from "@/components/player-feed";
 import { SpectatorChat } from "@/components/spectator-chat";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,18 +12,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useT } from "@/i18n/client";
 import { actionErrorMessage, formatCountdown, useServerClock, useSocket, useSocketEvent } from "@/lib/realtime";
 import { useSpectatorFeeds } from "@/lib/spectate";
+import { cn } from "@/lib/utils";
 
-function outcomeLabel(t: ReturnType<typeof useT>, match: PublicMatch, outcome: MatchOutcome | null) {
-  if (outcome === "P1_WIN") return t("watch.winOf", { name: match.players[0].username });
-  if (outcome === "P2_WIN") return t("watch.winOf", { name: match.players[1].username });
-  if (outcome === "DOUBLE_LOSS") return t("match.result.doubleLoss");
+/** Résultat d'un match terminé (null s'il a été annulé). */
+function outcomeLabel(t: ReturnType<typeof useT>, match: AnyMatch) {
+  if (match.game === "MTG_COMMANDER") {
+    if (match.status !== "COMPLETED") return null;
+    const winner = match.players.find((p) => p.id === match.winnerId);
+    return winner ? t("watch.winOf", { name: winner.username }) : t("commander.draw");
+  }
+  if (match.outcome === "P1_WIN") return t("watch.winOf", { name: match.players[0].username });
+  if (match.outcome === "P2_WIN") return t("watch.winOf", { name: match.players[1].username });
+  if (match.outcome === "DOUBLE_LOSS") return t("match.result.doubleLoss");
   return null;
 }
 
 export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: string }) {
   const t = useT();
   const { socket, connected } = useSocket();
-  const [match, setMatch] = useState<PublicMatch | null>(null);
+  const [match, setMatch] = useState<AnyMatch | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [spectators, setSpectators] = useState(0);
@@ -47,7 +55,7 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
   useSocketEvent(
     "match:state",
     useCallback(
-      (state: PublicMatch) => {
+      (state: AnyMatch) => {
         if (state.id !== matchId) return;
         setMatch(state);
         setOffset(new Date(state.serverNow).getTime() - Date.now());
@@ -83,9 +91,17 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
     );
   }
 
-  const deadline = match.status === "IN_PROGRESS" ? match.endsAt : match.status === "READY_CHECK" ? match.readyDeadline : match.phaseDeadline;
+  const commander = match.game === "MTG_COMMANDER";
+  const deadline =
+    match.status === "IN_PROGRESS"
+      ? commander
+        ? null // pas de chrono en Commander
+        : match.endsAt
+      : match.status === "READY_CHECK"
+        ? match.readyDeadline
+        : match.phaseDeadline;
   const remaining = deadline && !["COMPLETED", "CANCELLED", "DISPUTED"].includes(match.status) ? new Date(deadline).getTime() - now : null;
-  const result = outcomeLabel(t, match, match.outcome);
+  const result = outcomeLabel(t, match);
 
   return (
     <div className="flex flex-col gap-6">
@@ -96,11 +112,21 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
         <div>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Eye className="size-4 text-primary" /> {t("watch.spectator")} · {t(`watch.status.${match.status}`)}
+            {commander && ` · ${t("games.MTG_COMMANDER")}`}
             {!match.ranked && ` · ${t("watch.unranked")}`}
           </p>
           <h1 className="text-xl font-semibold">
-            {match.players[0].username} <span className="font-mono text-primary">{match.live.games[0]} – {match.live.games[1]}</span>{" "}
-            {match.players[1].username}
+            {match.game === "MTG_COMMANDER" ? (
+              match.players.map((p) => p.username).join(" · ")
+            ) : (
+              <>
+                {match.players[0].username}{" "}
+                <span className="font-mono text-primary">
+                  {match.live.games[0]} – {match.live.games[1]}
+                </span>{" "}
+                {match.players[1].username}
+              </>
+            )}
           </h1>
         </div>
         <span className="flex items-center gap-1 text-sm text-muted-foreground" title={t("watch.spectatorsTitle")}>
@@ -110,7 +136,7 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
           <div className="ml-auto flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-2xl tabular-nums">
             <Clock className="size-5" />
             {formatCountdown(remaining)}
-            {match.extensionMs > 0 && match.status === "IN_PROGRESS" && (
+            {match.game === "YUGIOH" && match.extensionMs > 0 && match.status === "IN_PROGRESS" && (
               <span className="text-sm text-primary">+{Math.round(match.extensionMs / 60_000)} min</span>
             )}
           </div>
@@ -122,7 +148,9 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
           <CardHeader>
             <CardTitle>{result ?? t("match.phase.CANCELLED")}</CardTitle>
             <CardDescription>
-              {match.declaration?.score && match.outcome !== "DOUBLE_LOSS" ? `${t("match.result.score", { score: match.declaration.score })}. ` : ""}
+              {match.game === "YUGIOH" && match.declaration?.score && match.outcome !== "DOUBLE_LOSS"
+                ? `${t("match.result.score", { score: match.declaration.score })}. `
+                : ""}
               {t("watch.thanks")}
             </CardDescription>
           </CardHeader>
@@ -135,10 +163,16 @@ export function SpectatorRoom({ matchId, userId }: { matchId: string; userId: st
       )}
 
       {!["COMPLETED", "CANCELLED"].includes(match.status) && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {match.players.map((player, slot) => (
-            <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
-          ))}
+        <div className={cn("grid gap-4", match.players.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+          {match.game === "MTG_COMMANDER"
+            ? match.players.map((player, seat) => (
+                <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null}>
+                  <SeatSummary live={match.live} seat={seat} players={match.players} className="rounded-lg border px-3 py-2" />
+                </PlayerFeed>
+              ))
+            : match.players.map((player, slot) => (
+                <PlayerFeed key={player.id} player={player} stream={feeds[player.id] ?? null} lp={match.live.lp[slot]} games={match.live.games[slot]} />
+              ))}
         </div>
       )}
 

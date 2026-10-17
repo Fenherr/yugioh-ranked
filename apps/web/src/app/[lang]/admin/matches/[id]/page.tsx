@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type AdminMatch, getMatchForAdmin, playerName } from "@/lib/admin";
+import { type AdminMatch, getMatchForAdmin, matchPlayersLabel, playerName } from "@/lib/admin";
 import { requireAdmin } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ActionButton } from "../../action-button";
-import { cancelMatchAction, resolveDisputeAction } from "../../actions";
+import { cancelMatchAction, resolveCommanderAction, resolveDisputeAction } from "../../actions";
 
 type Props = PageProps<"/[lang]/admin/matches/[id]">;
 
@@ -52,12 +52,14 @@ async function MatchDetail({ params }: { params: Props["params"] }) {
         <Link href="/admin" className="text-sm text-muted-foreground hover:text-foreground">
           ← Retour
         </Link>
-        <h2 className="text-lg font-semibold">
-          {p1} <span className="text-muted-foreground">vs</span> {p2}
-        </h2>
+        <h2 className="text-lg font-semibold">{matchPlayersLabel(match)}</h2>
+        {match.game === "MTG_COMMANDER" && <span className="rounded-full border px-2 py-0.5 text-xs">Commander · {match.playerCount} joueurs</span>}
         <span className="rounded-full border px-2 py-0.5 text-xs">{STATUS_LABELS[match.status]}</span>
       </div>
 
+      {match.game === "MTG_COMMANDER" ? (
+        <CommanderCards match={match} />
+      ) : (
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
@@ -133,6 +135,7 @@ async function MatchDetail({ params }: { params: Props["params"] }) {
           </CardContent>
         </Card>
       </div>
+      )}
 
       {match.chatMessages.length > 0 && (
         <Card>
@@ -189,6 +192,89 @@ async function MatchDetail({ params }: { params: Props["params"] }) {
   );
 }
 
+/** Commander : déclaration, compteurs de chaque joueur et décision (vainqueur, partie nulle ou annulation). */
+function CommanderCards({ match }: { match: AdminMatch }) {
+  const names = match.seats.map((s) => playerName(s.user));
+  const nameOf = (id: string | null) => (id ? (match.seats.find((s) => s.user.id === id) ? playerName(match.seats.find((s) => s.user.id === id)!.user) : "?") : null);
+  const declarer = nameOf(match.declaredById);
+  const confirmed = match.confirmedBy.map((id) => nameOf(id)).join(", ");
+  const live = match.commanderLive;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Déclaration</CardTitle>
+          <CardDescription>
+            {declarer
+              ? `${declarer} a annoncé : ${match.declaredWinnerId ? `victoire de ${nameOf(match.declaredWinnerId)}` : "partie nulle"}. Confirmé par : ${confirmed || "—"}.`
+              : "Aucune déclaration."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          {live &&
+            live.seats.map((seat, i) => (
+              <p key={i}>
+                {names[i]} : {seat.life} PV · poison {seat.poison}
+                {seat.commanderDamage.some((d) => d > 0) &&
+                  ` · commandants ${seat.commanderDamage.map((d, from) => (from === i || d === 0 ? null : `${names[from]} ${d}`)).filter(Boolean).join(", ")}`}
+                {seat.conceded && " · a abandonné"}
+              </p>
+            ))}
+          {live && live.eliminated.length > 0 && <p>Ordre d&apos;élimination : {live.eliminated.map((i) => names[i]).join(", ")}</p>}
+          {match.status === "COMPLETED" && <p>Résultat final : {match.winnerId ? `victoire de ${nameOf(match.winnerId)}` : "partie nulle"}</p>}
+        </CardContent>
+      </Card>
+
+      <Card className={match.status === "DISPUTED" ? "border-primary/50" : undefined}>
+        <CardHeader>
+          <CardTitle>Décision</CardTitle>
+          <CardDescription>
+            {match.status === "DISPUTED"
+              ? "Tranchez le litige d'après le journal (partie jamais classée : aucune cote modifiée)."
+              : match.status === "COMPLETED" || match.status === "CANCELLED"
+                ? "Cette partie est close."
+                : "Partie en cours : elle peut seulement être annulée."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {match.status === "DISPUTED" && (
+            <>
+              {match.seats.map((seat) => (
+                <ActionButton
+                  key={seat.user.id}
+                  action={resolveCommanderAction.bind(null, match.id, seat.user.id)}
+                  label={`Victoire de ${playerName(seat.user)}`}
+                  confirm={`Confirmer : victoire de ${playerName(seat.user)} ?`}
+                />
+              ))}
+              <ActionButton
+                action={resolveCommanderAction.bind(null, match.id, null)}
+                label="Partie nulle"
+                variant="secondary"
+                confirm="Confirmer : partie nulle ?"
+              />
+              <ActionButton
+                action={resolveCommanderAction.bind(null, match.id, "CANCEL")}
+                label="Annuler la partie"
+                variant="destructive"
+                confirm="Annuler cette partie ?"
+              />
+            </>
+          )}
+          {["READY_CHECK", "IN_PROGRESS", "AWAITING_CONFIRMATION"].includes(match.status) && (
+            <ActionButton
+              action={cancelMatchAction.bind(null, match.id)}
+              label="Annuler la partie"
+              variant="destructive"
+              confirm="Annuler cette partie ?"
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 /**
  * Compare la déclaration au score des manches saisi pendant le duel.
  * « untracked » : aucune manche saisie (les joueurs ne tiennent pas toujours le score en jeu).
@@ -210,8 +296,55 @@ function relativeTime(at: Date, startedAt: Date | null) {
   return `+${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+const COUNTER_LABELS: Record<string, string> = { LIFE: "PV", POISON: "poison", COMMANDER: "blessures de commandant" };
+
 function describe(type: string, payload: unknown, match: AdminMatch): string {
-  const data = (payload ?? {}) as { command?: LiveCommand; lp?: [number, number]; claim?: string; score?: string; diceWinnerId?: string; resolution?: string };
+  const data = (payload ?? {}) as {
+    command?: LiveCommand;
+    lp?: [number, number];
+    claim?: string;
+    score?: string;
+    diceWinnerId?: string;
+    resolution?: string | { winnerId: string | null };
+    winnerId?: string | null;
+    seat?: number;
+    life?: number;
+    poison?: number;
+  };
+  const seatName = (seat: number | undefined) => (seat === undefined ? "?" : playerName(match.seats[seat]?.user ?? match.player1));
+  const winnerName = (id: string | null | undefined) =>
+    id ? playerName(match.seats.find((s) => s.user.id === id)?.user ?? match.player1) : null;
+  if (match.game === "MTG_COMMANDER") {
+    const command = data.command as { type?: string; amount?: number; from?: number } | undefined;
+    const state = `→ ${seatName(data.seat)} : ${data.life ?? "?"} PV, poison ${data.poison ?? "?"}`;
+    switch (type) {
+      case "CREATED":
+        return `Partie de Commander créée (${match.playerCount} joueurs)`;
+      case "COMMANDER_LIFE":
+      case "COMMANDER_POISON":
+        return `${command?.amount && command.amount > 0 ? "+" : ""}${command?.amount} ${COUNTER_LABELS[type.slice("COMMANDER_".length)]} ${state}`;
+      case "COMMANDER_COMMANDER":
+        return `${command?.amount && command.amount > 0 ? "+" : ""}${command?.amount} blessures du commandant de ${seatName(command?.from)} ${state}`;
+      case "COMMANDER_UNDO":
+        return `annule sa dernière modification ${state}`;
+      case "COMMANDER_CONCEDE":
+        return "abandonne la partie";
+      case "JUDGE_JUDGE_SET":
+        return `corrige les compteurs (judge) ${state}`;
+      case "DECLARE":
+        return `annonce : ${winnerName(data.winnerId) ? `victoire de ${winnerName(data.winnerId)}` : "partie nulle"}`;
+      case "LAST_STANDING":
+        return `Tous les autres ont abandonné : victoire de ${winnerName(data.winnerId)}`;
+      case "JUDGE_DECISION":
+        return `décision du judge : ${winnerName(data.winnerId) ? `victoire de ${winnerName(data.winnerId)}` : "partie nulle"}`;
+      case "ADMIN_RESOLVE": {
+        const resolution = data.resolution;
+        if (resolution === "CANCEL") return "Décision : annulation";
+        const winner = typeof resolution === "object" ? winnerName(resolution.winnerId) : null;
+        return `Décision : ${winner ? `victoire de ${winner}` : "partie nulle"}`;
+      }
+    }
+  }
   switch (type) {
     case "CREATED":
       return "Match créé par le matchmaking";
@@ -251,7 +384,7 @@ function describe(type: string, payload: unknown, match: AdminMatch): string {
     case "CONFIRMATION_TIMEOUT":
       return "Délai de confirmation écoulé : déclaration validée";
     case "ADMIN_RESOLVE":
-      return `Décision : ${OUTCOME_LABELS[data.resolution ?? "CANCEL"]?.(match) ?? data.resolution}`;
+      return `Décision : ${OUTCOME_LABELS[String(data.resolution ?? "CANCEL")]?.(match) ?? data.resolution}`;
     case "ADMIN_CANCEL":
       return "Match annulé par l'administration";
     case "JUDGE_CALL":

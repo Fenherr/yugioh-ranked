@@ -95,6 +95,11 @@ export default function CguPage() {
         Studio Dice, Kazuki Takahashi). {SITE_NAME} est un outil communautaire indépendant, sans aucun lien officiel avec
         Konami ni avec la marque Yu-Gi-Oh!, qui ne l&apos;approuvent ni ne le sponsorisent.
       </p>
+      <p>
+        Magic: The Gathering et Commander sont des marques de Wizards of the Coast LLC. {SITE_NAME} est un contenu de fans
+        non officiel autorisé par la Politique sur le contenu de fans de Wizards of the Coast ; il n&apos;est ni approuvé ni
+        soutenu par Wizards.
+      </p>
 
       <h2>7. Données personnelles</h2>
       <p>

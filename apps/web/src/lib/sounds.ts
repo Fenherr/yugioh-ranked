@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * Sons de notification, synthétisés avec Web Audio (aucun fichier à charger) :
  * message privé, défi reçu, match trouvé. Désactivables dans les Réglages (préférence de l'appareil).
  */
-export type SoundKind = "message" | "challenge" | "match";
+export type SoundKind = "message" | "challenge" | "match" | "judge";
 
 // Notes (fréquence en Hz, début et durée en secondes) de chaque son.
 const MELODIES: Record<SoundKind, { frequency: number; at: number; duration: number }[]> = {
@@ -23,6 +23,13 @@ const MELODIES: Record<SoundKind, { frequency: number; at: number; duration: num
     { frequency: 659.3, at: 0.6, duration: 0.12 },
     { frequency: 830.6, at: 0.72, duration: 0.12 },
     { frequency: 987.8, at: 0.84, duration: 0.25 },
+  ],
+  // Appel à un judge (judges seulement) : deux notes graves répétées, distinctes des autres sons.
+  judge: [
+    { frequency: 392, at: 0, duration: 0.18 },
+    { frequency: 523.3, at: 0.2, duration: 0.25 },
+    { frequency: 392, at: 0.55, duration: 0.18 },
+    { frequency: 523.3, at: 0.75, duration: 0.3 },
   ],
   // Petite fanfare : le match commence, il faut se préparer.
   match: [

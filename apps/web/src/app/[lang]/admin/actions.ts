@@ -6,7 +6,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
-import { cancelMatch, disconnectUser, type Resolution, resolveMatch } from "@/lib/realtime-admin";
+import { cancelMatch, disconnectUser, type Resolution, resolveCommanderMatch, resolveMatch } from "@/lib/realtime-admin";
 import { removeAvatar } from "@/lib/avatars";
 import { endSeason, openRankedMatches, wipeRanked } from "@/lib/seasons";
 import { requireAdmin } from "@/lib/session";
@@ -30,6 +30,15 @@ export async function resolveDisputeAction(matchId: string, resolution: Resoluti
   if (!result.ok) return failure(result.error);
   refresh();
   return { ok: true, message: resolution === "CANCEL" ? "Match annulé." : "Décision enregistrée, cotes mises à jour." };
+}
+
+/** Commander : litige tranché en faveur d'un joueur, en partie nulle (`null`) ou par une annulation. */
+export async function resolveCommanderAction(matchId: string, decision: string | null): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const result = await resolveCommanderMatch(matchId, decision === "CANCEL" ? "CANCEL" : { winnerId: decision }, admin.id);
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { ok: true, message: decision === "CANCEL" ? "Partie annulée." : "Décision enregistrée." };
 }
 
 export async function cancelMatchAction(matchId: string): Promise<ActionResult> {

@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@ygo/db";
-import { PLACEMENT_MATCHES, TIERS, type TierName, tierFor } from "@ygo/shared";
+import { type GameKind, PLACEMENT_MATCHES, TIERS, type TierName, tierFor } from "@ygo/shared";
 import { connection } from "next/server";
 import { cache } from "react";
 
@@ -180,7 +180,8 @@ export async function getRatingHistory(userId: string, since?: Date): Promise<Ra
   });
 }
 
-export type MatchResult = "WIN" | "LOSS" | "DOUBLE_LOSS" | "CANCELLED" | "DISPUTED";
+/** `DRAW` : partie nulle de Commander. */
+export type MatchResult = "WIN" | "LOSS" | "DOUBLE_LOSS" | "DRAW" | "CANCELLED" | "DISPUTED";
 
 const playerSelect = { select: { id: true, username: true, displayUsername: true } } as const;
 const matchSelect = {
@@ -195,6 +196,9 @@ const matchSelect = {
   player1Id: true,
   player1: playerSelect,
   player2: playerSelect,
+  game: true,
+  winnerId: true,
+  seats: { orderBy: { seat: "asc" }, select: { user: playerSelect } },
 } as const;
 
 type MatchRow = {
@@ -209,30 +213,50 @@ type MatchRow = {
   player1Id: string;
   player1: { id: string; username: string | null; displayUsername: string | null };
   player2: { id: string; username: string | null; displayUsername: string | null };
+  game: GameKind;
+  winnerId: string | null;
+  seats: { user: { id: string; username: string | null; displayUsername: string | null } }[];
 };
 
+const nameOf = (user: { username: string | null; displayUsername: string | null }) => ({
+  username: user.username,
+  displayName: user.displayUsername ?? user.username ?? "?",
+});
+
 function summarize(match: MatchRow, userId: string) {
+  // Commander : vainqueur, partie nulle ou défaite ; adversaires = tous les autres joueurs de la partie.
+  if (match.game === "MTG_COMMANDER") {
+    const opponents = match.seats.filter((s) => s.user.id !== userId).map((s) => nameOf(s.user));
+    const result: MatchResult =
+      match.status === "CANCELLED"
+        ? "CANCELLED"
+        : match.status === "DISPUTED"
+          ? "DISPUTED"
+          : match.winnerId === null
+            ? "DRAW"
+            : match.winnerId === userId
+              ? "WIN"
+              : "LOSS";
+    return { result, opponent: opponents[0] ?? { username: null, displayName: "?" }, opponents };
+  }
   const isP1 = match.player1Id === userId;
-  const opponent = isP1 ? match.player2 : match.player1;
+  const opponent = nameOf(isP1 ? match.player2 : match.player1);
   let result: MatchResult;
   if (match.status === "CANCELLED") result = "CANCELLED";
   else if (match.status === "DISPUTED") result = "DISPUTED";
   else if (match.outcome === "DOUBLE_LOSS") result = "DOUBLE_LOSS";
   else result = (match.outcome === "P1_WIN") === isP1 ? "WIN" : "LOSS";
-  return {
-    result,
-    opponent: {
-      username: opponent.username,
-      displayName: opponent.displayUsername ?? opponent.username ?? "?",
-    },
-  };
+  return { result, opponent, opponents: [opponent] };
 }
 
 export type HistoryEntry = {
   id: string;
   date: string;
   result: MatchResult;
+  game: GameKind;
   opponent: { username: string | null; displayName: string };
+  /** Tous les adversaires (un seul en Yu-Gi-Oh!, jusqu'à trois en Commander). */
+  opponents: { username: string | null; displayName: string }[];
   score: string | null;
   conceded: boolean;
   cancelReason: string | null;
@@ -245,7 +269,7 @@ export type HistoryEntry = {
 export async function getMatchHistory(userId: string, page: number) {
   const where = {
     status: { in: ["COMPLETED", "CANCELLED", "DISPUTED"] as ("COMPLETED" | "CANCELLED" | "DISPUTED")[] },
-    OR: [{ player1Id: userId }, { player2Id: userId }],
+    seats: { some: { userId } },
   };
   const [total, matches] = await Promise.all([
     prisma.match.count({ where }),
@@ -262,13 +286,15 @@ export async function getMatchHistory(userId: string, page: number) {
     total,
     pages: Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE)),
     entries: matches.map((m): HistoryEntry => {
-      const { result, opponent } = summarize(m, userId);
+      const { result, opponent, opponents } = summarize(m, userId);
       const change = m.ratingChanges[0];
       return {
         id: m.id,
         date: m.createdAt.toISOString(),
         result,
+        game: m.game,
         opponent,
+        opponents,
         score: m.score,
         conceded: m.conceded,
         cancelReason: m.cancelReason,
@@ -309,4 +335,14 @@ export async function canViewDetails(profile: { id: string; profilePrivate: bool
     },
   });
   return friendship > 0;
+}
+
+/** Parties de Commander terminées (avec vainqueur ou nulles) et victoires d'un joueur. */
+export async function getCommanderStats(userId: string) {
+  const where = { game: "MTG_COMMANDER" as const, status: "COMPLETED" as const, seats: { some: { userId } } };
+  const [played, wins] = await Promise.all([
+    prisma.match.count({ where }),
+    prisma.match.count({ where: { ...where, winnerId: userId } }),
+  ]);
+  return { played, wins };
 }

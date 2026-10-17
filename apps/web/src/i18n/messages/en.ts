@@ -32,7 +32,7 @@ export const en: Messages = {
     logout: "Log out",
   },
   footer: {
-    tagline: "Unofficial fan site, not affiliated with Konami.",
+    tagline: "Unofficial fan site, not affiliated with Konami or Wizards of the Coast.",
     legalNav: "Legal information",
     language: "Language",
     links: {
@@ -46,6 +46,28 @@ export const en: Messages = {
     frenchOnly: "This page is only available in French; the French version is legally binding.",
   },
   home: {
+    mtg: {
+      title: "Your real-life Magic games, <accent>remotely</accent>.",
+      subtitle: "Commander with 2, 3 or 4 players, with your own decks, over webcam. One game, no timer.",
+      features: {
+        pods: {
+          title: "2, 3 or 4 players",
+          text: "Choose your table size: the game starts as soon as it is full.",
+        },
+        webcam: {
+          title: "Every camera",
+          text: "Each opponent's battlefield is shown side by side. Nothing to install.",
+        },
+        counters: {
+          title: "Life, poison, commander",
+          text: "Everyone tracks their own counters and everyone sees them live: 21 damage from one commander or 10 poison counters make you lose.",
+        },
+        noClock: {
+          title: "No timer",
+          text: "A single game, as long as it takes. The last player standing wins.",
+        },
+      },
+    },
     title: "Your real Yu-Gi-Oh! duels, <accent>remotely</accent>.",
     subtitle: "Play with your own cards against an opponent of your level, over webcam. Climb the leaderboard.",
     play: "Play now",
@@ -164,6 +186,7 @@ export const en: Messages = {
     RETRY: "Something went wrong. Please try again.",
   },
   errors: {
+    PLAYER_ELIMINATED: "You are eliminated: your counters can no longer change.",
     NOT_A_PLAYER: "You are not playing in this match.",
     WRONG_STATUS: "This action is no longer possible at this stage of the match.",
     ALREADY_READY: "You are already ready.",
@@ -206,6 +229,7 @@ export const en: Messages = {
     Maître: "Master",
   },
   results: {
+    DRAW: "Draw",
     WIN: "Win",
     LOSS: "Loss",
     DOUBLE_LOSS: "Double loss",
@@ -213,6 +237,12 @@ export const en: Messages = {
     DISPUTED: "Disputed",
   },
   play: {
+    commanderPlayed: "Games played",
+    commanderTitle: "Find a Commander game",
+    commanderText: "A single game, no timer, never ranked. With 2 players: 20 life; with 3 or 4: 40 life. 21 combat damage from a single commander or 10 poison counters make you lose.",
+    searchingCommander: p({ one: "Looking for a {count}-player game…", other: "Looking for a {count}-player game…" }),
+    waiting: "{waiting}/{total} players",
+    waitingLabel: "Players in the queue",
     duelist: "Duelist",
     duelistRank: "Duelist · #{rank} on the leaderboard",
     viewProfile: "View my profile",
@@ -453,6 +483,7 @@ export const en: Messages = {
     thanks: "Thanks for watching!",
   },
   leaderboard: {
+    commanderNotice: "Magic: Commander is always unranked, so there is no leaderboard. Games appear in each profile's history.",
     intro: p({
       one: "Players appear after their placement match.",
       other: "Players appear after their {count} placement matches.",
@@ -477,6 +508,7 @@ export const en: Messages = {
     placement: "In placement ({played}/{total} matches)",
   },
   profile: {
+    commanderText: "Finished Commander games (never ranked).",
     private: {
       title: "Private profile",
       text: "This profile is private: only friends can see its stats and match history.",
@@ -508,6 +540,7 @@ export const en: Messages = {
       other: "{count} losses for both players (time's up)",
     }),
     history: {
+      commander: "Commander",
       title: "Match history",
       empty: "No match played yet.",
       date: "Date",
@@ -603,6 +636,7 @@ export const en: Messages = {
     },
   },
   friends: {
+    challengeCommanderTitle: "Challenge to Commander (2-player game)",
     title: "Friends",
     buttonBadge: p({ one: "Friends ({count} new)", other: "Friends ({count} new)" }),
     messageFrom: "Message from {name}",
@@ -650,6 +684,16 @@ export const en: Messages = {
     declineShort: "Decline",
   },
   judge: {
+    alert: {
+      title: "New judge call",
+      text: "{game}: {players}",
+      open: "View calls",
+    },
+    games: {
+      title: "Games I judge",
+      atLeastOne: "Choose at least one game.",
+      saved: "Judged games saved.",
+    },
     title: "Judge calls",
     intro: "The list updates live. Take a call to join the match: you'll see both fields and can talk with the players.",
     calls: "Calls",
@@ -696,5 +740,58 @@ export const en: Messages = {
       micError: "Mic unavailable: allow it in your browser settings.",
       callEnded: "Call ended: back to the call board.",
     },
+  },
+  games: {
+    choose: "Game",
+    YUGIOH: "Yu-Gi-Oh!",
+    MTG_COMMANDER: "Magic: Commander",
+  },
+  commander: {
+    players: p({ one: "{count} player", other: "{count} players" }),
+    seat: "Player {seat}",
+    me: "Me",
+    life: "Life",
+    lifeOf: "{name}'s life",
+    lifeAmount: "Life amount",
+    poison: "Poison",
+    poisonOf: "{name}'s poison",
+    poisonMinus: "Remove a poison counter",
+    poisonPlus: "Add a poison counter",
+    commanderDamageTitle: "Commander damage taken",
+    commanderDamageFrom: "{name}'s commander",
+    commanderMinus: "Remove one damage from {name}'s commander",
+    commanderPlus: "+{amount} damage from {name}'s commander",
+    commanderDamageHint: "Combat damage from a commander is also taken from your life. 21 from a single commander: you lose.",
+    myCounters: "My counters",
+    eliminated: "Eliminated",
+    conceded: "Conceded",
+    concede: "I concede the game",
+    concedeConfirm: "Concede the game? You won't be able to play any more; the others carry on.",
+    phase: {
+      READY_CHECK: "Getting ready",
+      IN_PROGRESS: "Game in progress",
+      RESULT_ENTRY: "Game in progress",
+      AWAITING_CONFIRMATION: "Result to confirm",
+      DISPUTED: "Result disputed",
+      COMPLETED: "Game over",
+      CANCELLED: "Game cancelled",
+    },
+    readyText: "Place your camera above your battlefield. The game starts when every player is ready; there is no timer in Commander. If not everyone answers within 5 minutes, the game is cancelled.",
+    waitingOthers: "Waiting for the other players…",
+    inProgressText: "When the game is over, announce the winner (or a draw): the other players will have to confirm.",
+    lastStanding: "{name} is the last player standing!",
+    declareNow: "Announce the result: the other players will have to confirm it.",
+    declare: "Announce the result",
+    whoWon: "Who won the game?",
+    draw: "Draw",
+    declaredWin: "Announced winner: {name}.",
+    declaredDraw: "Draw announced.",
+    confirmations: "Confirmations: {done}/{total}.",
+    disputedText: "A player disputed the announced result: an administrator will decide based on the game log.",
+    winOf: "{name} wins",
+    othersConceded: "All the other players conceded.",
+    notRanked: "Commander game: never ranked, no rating changed.",
+    standings: "Game standings",
+    judgeCountersOf: "{name}'s counters",
   },
 };
