@@ -11,9 +11,15 @@ import type {
 import {
   type Challenge,
   CHALLENGE_TTL_MS,
+  type CommanderCommand,
+  commanderQueueSize,
+  type GameKind,
+  GAMES,
   isFinal,
   JUDGE_EXTENSIONS_MIN,
   MAX_SPECTATORS,
+  QUEUE_MODES,
+  type QueueMode,
   type RoomRole,
 } from "@ygo/shared";
 import { prisma } from "@ygo/db";
@@ -31,8 +37,11 @@ import { MatchmakingQueue } from "./matchmaking/queue.ts";
 import { SpectatorChat } from "./spectators/chat.ts";
 import { iceServersFor } from "./turn.ts";
 
-/** `roles` : rôle de ce socket dans chaque salle de match rejointe (joueur ou judge spectateur). */
-type SocketData = { user: AuthUser; roles: Record<string, RoomRole> };
+/**
+ * `roles` : rôle de ce socket dans chaque salle de match rejointe (joueur ou judge spectateur).
+ * `judgeGames` : jeux arbitrés par ce judge (abonné au tableau des appels) ; vide = tous.
+ */
+type SocketData = { user: AuthUser; roles: Record<string, RoomRole>; judgeGames?: GameKind[] };
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
@@ -78,7 +87,13 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       const match = await matches.get(matchId);
       if (match) io.to(matchRoom(matchId)).emit("match:state", match);
     },
-    publishCalls: (calls) => io.to(JUDGES_ROOM).emit("judge:calls", calls),
+    // Chaque judge ne reçoit que les appels des jeux qu'il arbitre.
+    publishCalls: async (calls) => {
+      for (const s of await io.in(JUDGES_ROOM).fetchSockets()) {
+        const games = s.data.judgeGames ?? [];
+        s.emit("judge:calls", games.length === 0 ? calls : calls.filter((c) => games.includes(c.game)));
+      }
+    },
   });
   const timers = new MatchTimers(timerConnection, config.redisPrefix, async ({ matchId, kind }) => {
     const result = await matches.apply(matchId, { type: kind });
@@ -92,24 +107,17 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
   const friends: FriendService = new FriendService({
     presenceOf: async (userIds) => {
       const live = await prisma.match.findMany({
-        where: { status: { in: [...LIVE_STATUSES] }, OR: [{ player1Id: { in: userIds } }, { player2Id: { in: userIds } }] },
-        select: {
-          id: true,
-          player1Id: true,
-          player2Id: true,
-          player1: { select: { allowSpectators: true } },
-          player2: { select: { allowSpectators: true } },
-        },
+        where: { status: { in: [...LIVE_STATUSES] }, seats: { some: { userId: { in: userIds } } } },
+        select: { id: true, seats: { select: { userId: true, user: { select: { allowSpectators: true } } } } },
       });
       const result = new Map<string, PresenceInfo>();
       for (const id of userIds) {
-        const match = live.find((m) => m.player1Id === id || m.player2Id === id);
+        const match = live.find((m) => m.seats.some((s) => s.userId === id));
         if (!match) {
           result.set(id, { presence: isOnline(id) ? "ONLINE" : "OFFLINE", matchId: null, spectate: null });
           continue;
         }
-        const spectate =
-          !match.player1.allowSpectators || !match.player2.allowSpectators
+        const spectate = match.seats.some((s) => !s.user.allowSpectators)
             ? "SPECTATORS_DISABLED"
             : (await spectatorsIn(match.id)).size >= MAX_SPECTATORS
               ? "SPECTATORS_FULL"
@@ -130,16 +138,29 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
   };
   const challengeKey = (fromId: string, toId: string) => `${config.redisPrefix}:challenge:${fromId}:${toId}`;
 
-  /** Crée un match et y envoie les deux joueurs (matchmaking ou défi accepté). */
-  const startMatch = async (a: string, b: string, ranked: boolean) => {
-    const match = await matches.create(a, b, ranked);
-    for (const userId of [a, b]) {
+  /** Crée un match et y envoie ses joueurs (matchmaking ou défi accepté). */
+  const startMatch = async (players: string[], kind: { game: GameKind; ranked: boolean }) => {
+    const match =
+      kind.game === "MTG_COMMANDER" ? await matches.createCommander(players) : await matches.create(players[0], players[1], kind.ranked);
+    for (const userId of players) {
       io.to(userRoom(userId)).emit("queue:status", { inQueue: false });
       io.to(userRoom(userId)).emit("match:found", { matchId: match.id });
       io.to(userRoom(userId)).emit("session:active-match", { matchId: match.id });
       publishPresence(userId);
     }
     return match;
+  };
+
+  /** Commander : chaque joueur d'une file reçoit le nombre de joueurs en attente (« 2 / 4 »). */
+  const publishQueueSize = async (mode: QueueMode) => {
+    if (!commanderQueueSize(mode)) return;
+    for (const member of await queue.members(mode)) io.to(userRoom(member)).emit("queue:status", await queue.status(member));
+  };
+  /** Retire un joueur de toute file d'attente (et met à jour le compteur de sa file Commander). */
+  const leaveQueue = async (userId: string) => {
+    const before = await queue.status(userId);
+    await queue.leave(userId);
+    if (before.inQueue) await publishQueueSize(before.mode);
   };
 
   // ─── Spectateurs ─────────────────────────────────────────────────────
@@ -161,12 +182,12 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       prisma.user.findUnique({ where: { id: userId }, select: { username: true } }),
       prisma.match.findUnique({
         where: { id: matchId },
-        select: { status: true, player1: { select: { allowSpectators: true } }, player2: { select: { allowSpectators: true } } },
+        select: { status: true, seats: { select: { user: { select: { allowSpectators: true } } } } },
       }),
     ]);
     if (!viewer?.username) return { ok: false, error: "PROFILE_INCOMPLETE" };
     if (!match || isFinal(match.status)) return { ok: false, error: "NOT_FOUND" };
-    if (!match.player1.allowSpectators || !match.player2.allowSpectators) return { ok: false, error: "SPECTATORS_DISABLED" };
+    if (match.seats.some((s) => !s.user.allowSpectators)) return { ok: false, error: "SPECTATORS_DISABLED" };
     const present = await spectatorsIn(matchId);
     if (!present.has(userId) && present.size >= MAX_SPECTATORS) return { ok: false, error: "SPECTATORS_FULL" };
     return { ok: true };
@@ -219,18 +240,23 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
 
     socket.on("queue:join", (payload, ack) =>
       handle(ack, async () => {
-        const mode = payload?.mode === "UNRANKED" ? "UNRANKED" : "RANKED";
+        const mode = QUEUE_MODES.find((m) => m === payload?.mode) ?? "RANKED";
+        const before = await queue.status(userId);
         const result = await queue.join(userId, await matches.findActiveMatchId(userId), mode);
         if (!result.ok) return result;
         io.to(userRoom(userId)).emit("queue:status", result.status);
+        await publishQueueSize(mode);
+        if (before.inQueue && before.mode !== mode) await publishQueueSize(before.mode);
         return { ok: true, data: result.status };
       }),
     );
 
     socket.on("queue:leave", (ack) =>
       handle(ack, async () => {
+        const before = await queue.status(userId);
         const status = await queue.leave(userId);
         io.to(userRoom(userId)).emit("queue:status", status);
+        if (before.inQueue) await publishQueueSize(before.mode);
         return { ok: true, data: status };
       }),
     );
@@ -271,33 +297,37 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
         const live = await prisma.match.findMany({
           where: {
             status: { in: [...LIVE_STATUSES] },
-            player1: { allowSpectators: true },
-            player2: { allowSpectators: true },
+            // Visible seulement si tous les joueurs acceptent les spectateurs.
+            seats: { none: { user: { allowSpectators: false } } },
           },
           orderBy: { createdAt: "desc" },
           take: 50,
           select: {
             id: true,
+            game: true,
             status: true,
             ranked: true,
             startedAt: true,
             endsAt: true,
             live: true,
-            player1: { select: { username: true, displayUsername: true, rating: true } },
-            player2: { select: { username: true, displayUsername: true, rating: true } },
+            seats: { orderBy: { seat: "asc" }, select: { user: { select: { username: true, displayUsername: true, rating: true } } } },
           },
         });
         const summaries = await Promise.all(
           live.map(async (m) => {
             const count = (await spectatorsIn(m.id)).size;
-            const games = (m.live as { games?: [number, number] } | null)?.games ?? [0, 0];
-            const player = (p: typeof m.player1) => ({ username: p.displayUsername ?? p.username ?? "?", rating: Math.round(p.rating) });
+            const commander = m.game === "MTG_COMMANDER";
+            const games = commander ? ([0, 0] as [number, number]) : ((m.live as { games?: [number, number] } | null)?.games ?? [0, 0]);
+            const lives = commander ? ((m.live as { seats?: { life: number }[] } | null)?.seats ?? []).map((s) => s.life) : null;
+            const players = m.seats.map(({ user: p }) => ({ username: p.displayUsername ?? p.username ?? "?", rating: Math.round(p.rating) }));
             return {
               id: m.id,
+              game: m.game,
               status: m.status,
               ranked: m.ranked,
-              players: [player(m.player1), player(m.player2)] as [ReturnType<typeof player>, ReturnType<typeof player>],
-              averageRating: Math.round((m.player1.rating + m.player2.rating) / 2),
+              players,
+              lives,
+              averageRating: Math.round(players.reduce((sum, p) => sum + p.rating, 0) / Math.max(1, players.length)),
               games,
               startedAt: m.startedAt?.toISOString() ?? null,
               endsAt: m.endsAt?.toISOString() ?? null,
@@ -365,6 +395,8 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
           fromName: me.displayUsername ?? me.username ?? "?",
           toId,
           expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS).toISOString(),
+          // Commander : partie à 2 joueurs ; sinon duel Yu-Gi-Oh! non classé.
+          game: GAMES.find((g) => g === payload?.game) ?? "YUGIOH",
         };
         await redis.set(challengeKey(userId, toId), JSON.stringify(challenge), "PX", CHALLENGE_TTL_MS);
         io.to(userRoom(toId)).emit("challenge:received", challenge);
@@ -392,8 +424,9 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
         }
         if (await matches.findActiveMatchId(userId)) return { ok: false, error: "IN_MATCH" };
         if (await matches.findActiveMatchId(fromId)) return { ok: false, error: "FRIEND_BUSY" };
-        await Promise.all([queue.leave(fromId), queue.leave(userId)]);
-        const match = await startMatch(fromId, userId, false);
+        await Promise.all([leaveQueue(fromId), leaveQueue(userId)]);
+        const { game } = JSON.parse(pending) as Challenge;
+        const match = await startMatch([fromId, userId], { game: game ?? "YUGIOH", ranked: false });
         io.to(userRoom(fromId)).emit("challenge:closed", { fromId, toId: userId, reason: "ACCEPTED", matchId: match.id });
         return { ok: true, data: { matchId: match.id } };
       }),
@@ -433,8 +466,12 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     socket.on("judge:subscribe", (ack) =>
       handle(ack, async () => {
         if (!(await judges.isJudge(userId))) return { ok: false, error: "FORBIDDEN" };
+        // Jeux arbitrés relus à chaque abonnement (le judge le renouvelle après avoir changé son choix).
+        const { judgeGames } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { judgeGames: true } });
+        socket.data.judgeGames = judgeGames;
         await socket.join(JUDGES_ROOM);
-        return { ok: true, data: await judges.openCalls() };
+        const calls = await judges.openCalls();
+        return { ok: true, data: judgeGames.length === 0 ? calls : calls.filter((c) => judgeGames.includes(c.game)) };
       }),
     );
     socket.on("judge:take", (payload, ack) => handle(ack, () => judges.take(String(payload?.callId ?? ""), userId)));
@@ -496,6 +533,48 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       }),
     );
 
+    // ─── Commander : décisions et corrections du judge ──────────────────
+    socket.on(
+      "judge:commander-set",
+      judgeAction(
+        async (matchId, p: { matchId: string; seat: number; life: number; poison: number; commanderDamage: number[] }) => {
+          const action = { type: "JUDGE_SET" as const, seat: p.seat, life: p.life, poison: p.poison, commanderDamage: p.commanderDamage };
+          const result = await matches.applyCommanderJudgeLive(matchId, userId, action);
+          const name = (await playerNames(matchId))[p.seat] ?? "?";
+          return done(matchId, result, `Le judge corrige les compteurs de ${name} : ${p.life} PV, ${p.poison} poison.`);
+        },
+      ),
+    );
+    socket.on(
+      "judge:commander-decide",
+      judgeAction(async (matchId, { winnerId }: { matchId: string; winnerId: string | null }) => {
+        const match = await matches.get(matchId);
+        if (match?.game !== "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
+        const winner = match.players.find((p) => p.id === winnerId);
+        if (winnerId !== null && !winner) return { ok: false, error: "INVALID_DECLARATION" };
+        await judges.system(matchId, `Décision du judge : ${winner ? `victoire de ${winner.username}` : "partie nulle"}.`);
+        const result = await matches.applyCommander(matchId, { type: "JUDGE_DECISION", winnerId }, userId);
+        return result.ok ? { ok: true, data: undefined } : result;
+      }),
+    );
+
+    // ─── Commander : compteurs et déclaration du vainqueur ─────────────
+    socket.on("commander:action", (payload, ack) =>
+      handle(ack, async () => {
+        const command = parseCommanderCommand(payload?.command);
+        if (!command) return { ok: false, error: "INVALID_LP" };
+        const result = await matches.applyCommanderLive(String(payload?.matchId ?? ""), userId, command);
+        return result.ok ? { ok: true, data: undefined } : result;
+      }),
+    );
+    socket.on("commander:declare", (payload, ack) =>
+      handle(ack, async () => {
+        const winnerId = typeof payload?.winnerId === "string" ? payload.winnerId : null;
+        const result = await matches.applyCommander(String(payload?.matchId ?? ""), { type: "DECLARE", userId, winnerId });
+        return result.ok ? { ok: true, data: undefined } : result;
+      }),
+    );
+
     const playerAction = (build: (payload: { matchId: string }) => MatchAction) => (payload: { matchId: string }, ack: Ack) =>
       handle(ack, async () => {
         const result = await matches.apply(String(payload?.matchId ?? ""), build(payload));
@@ -527,7 +606,7 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       // Un joueur qui ferme son dernier onglet quitte la file d'attente.
       const remaining = await io.in(userRoom(userId)).fetchSockets();
       if (remaining.length === 0) {
-        await queue.leave(userId);
+        await leaveQueue(userId);
         publishPresence(userId);
       }
 
@@ -563,6 +642,17 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       return reply.code(result.ok ? 200 : 409).send(result.ok ? { ok: true } : result);
     });
 
+    // Commander : litige tranché par l'admin (vainqueur, partie nulle avec `winnerId: null`, ou annulation).
+    internal.post<{ Params: { id: string }; Body: { winnerId?: string | null; cancel?: boolean; adminId?: string } }>(
+      "/internal/matches/:id/resolve-commander",
+      async (request, reply) => {
+        const body = request.body ?? {};
+        const resolution = body.cancel ? ("CANCEL" as const) : { winnerId: typeof body.winnerId === "string" ? body.winnerId : null };
+        const result = await matches.applyCommander(request.params.id, { type: "ADMIN_RESOLVE", resolution }, body.adminId);
+        return reply.code(result.ok ? 200 : 409).send(result.ok ? { ok: true } : result);
+      },
+    );
+
     // Annulation d'un match non terminé, quelle que soit sa phase.
     internal.post<MatchParams>("/internal/matches/:id/cancel", async (request, reply) => {
       const result = await matches.apply(request.params.id, { type: "ADMIN_CANCEL" }, request.body?.adminId);
@@ -583,13 +673,14 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
     if (ticking) return;
     ticking = true;
     try {
-      for (const [a, b, mode] of await queue.takePairs(config.matchmakingTickMs * 5)) {
+      for (const { players, mode } of await queue.takeMatches(config.matchmakingTickMs * 5)) {
         try {
-          await startMatch(a, b, mode === "RANKED");
-          await queue.rememberOpponents(a, b);
+          const commander = commanderQueueSize(mode) !== null;
+          await startMatch(players, { game: commander ? "MTG_COMMANDER" : "YUGIOH", ranked: mode === "RANKED" });
+          if (!commander) await queue.rememberOpponents(players[0], players[1]);
         } catch (error) {
           console.error("Création de match impossible", error);
-          await Promise.all([queue.requeue(a, Date.now(), mode), queue.requeue(b, Date.now(), mode)]);
+          await Promise.all(players.map((p) => queue.requeue(p, Date.now(), mode)));
         }
       }
     } catch (error) {
@@ -626,6 +717,25 @@ export async function createRealtimeServer(config: RealtimeConfig, authenticate:
       timerConnection.disconnect();
     },
   };
+}
+
+/** Commander : valide une commande de compteurs reçue du client (les bornes sont vérifiées par `applyCommanderLive`). */
+function parseCommanderCommand(raw: unknown): CommanderCommand | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as { type?: unknown; amount?: unknown; from?: unknown };
+  const amount = typeof c.amount === "number" ? c.amount : NaN;
+  switch (c.type) {
+    case "UNDO":
+    case "CONCEDE":
+      return { type: c.type };
+    case "LIFE":
+    case "POISON":
+      return Number.isFinite(amount) ? { type: c.type, amount } : null;
+    case "COMMANDER":
+      return Number.isFinite(amount) && typeof c.from === "number" ? { type: "COMMANDER", from: c.from, amount } : null;
+    default:
+      return null;
+  }
 }
 
 /** Valide une commande reçue du client (forme et types), sans faire confiance au payload. */

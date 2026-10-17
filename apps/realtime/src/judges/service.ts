@@ -9,7 +9,7 @@ export type JudgeServiceDeps = {
   /** Rediffuse l'état du match (l'appel en cours en fait partie). */
   refreshMatch: (matchId: string) => Promise<void>;
   /** Envoie la liste des appels aux judges connectés. */
-  publishCalls: (calls: JudgeCallSummary[]) => void;
+  publishCalls: (calls: JudgeCallSummary[]) => void | Promise<void>;
 };
 
 const CHAT_HISTORY_LIMIT = 200;
@@ -49,9 +49,9 @@ export class JudgeService {
 
   /** Rôle d'une personne dans la salle d'un match : joueur, judge (spectateur) ou aucun accès. */
   async accessTo(userId: string, matchId: string): Promise<"player" | "judge" | null> {
-    const match = await prisma.match.findUnique({ where: { id: matchId }, select: { player1Id: true, player2Id: true } });
+    const match = await prisma.match.findUnique({ where: { id: matchId }, select: { seats: { select: { userId: true } } } });
     if (!match) return null;
-    if (match.player1Id === userId || match.player2Id === userId) return "player";
+    if (match.seats.some((s) => s.userId === userId)) return "player";
     return (await this.isJudge(userId)) ? "judge" : null;
   }
 
@@ -60,10 +60,14 @@ export class JudgeService {
   async call(matchId: string, userId: string): Promise<Result> {
     const match = await prisma.match.findUnique({
       where: { id: matchId },
-      select: { status: true, player1Id: true, player2Id: true, judgeCalls: { where: { status: { not: "CLOSED" } }, select: { id: true } } },
+      select: {
+        status: true,
+        seats: { select: { userId: true } },
+        judgeCalls: { where: { status: { not: "CLOSED" } }, select: { id: true } },
+      },
     });
     if (!match) return { ok: false, error: "NOT_FOUND" };
-    if (match.player1Id !== userId && match.player2Id !== userId) return { ok: false, error: "NOT_A_PLAYER" };
+    if (!match.seats.some((s) => s.userId === userId)) return { ok: false, error: "NOT_A_PLAYER" };
     if (isFinal(match.status)) return { ok: false, error: "WRONG_STATUS" };
     if (match.judgeCalls.length > 0) return { ok: false, error: "CALL_ALREADY_OPEN" };
 
@@ -135,7 +139,7 @@ export class JudgeService {
       include: {
         openedBy: player,
         judge: { select: { id: true, username: true, displayUsername: true } },
-        match: { select: { player1: player, player2: player } },
+        match: { select: { game: true, seats: { orderBy: { seat: "asc" }, select: { user: player } } } },
       },
     });
     return calls.map((c) => ({
@@ -144,27 +148,28 @@ export class JudgeService {
       status: c.status as "OPEN" | "TAKEN",
       createdAt: c.createdAt.toISOString(),
       openedBy: nameOf(c.openedBy),
-      players: [nameOf(c.match.player1), nameOf(c.match.player2)],
+      game: c.match.game,
+      players: c.match.seats.map((s) => nameOf(s.user)),
       judge: c.judge ? { id: c.judge.id, name: nameOf(c.judge) } : null,
     }));
   }
 
   async publish() {
-    this.deps.publishCalls(await this.openCalls());
+    await this.deps.publishCalls(await this.openCalls());
   }
 
   // ─── Chat ───────────────────────────────────────────────────────────
 
   async history(matchId: string, userId: string): Promise<Result<ChatMessage[]>> {
     if (!(await this.accessTo(userId, matchId))) return { ok: false, error: "NOT_FOUND" };
-    const match = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { player1Id: true, player2Id: true } });
+    const match = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { seats: { select: { userId: true } } } });
     const messages = await prisma.chatMessage.findMany({
       where: { matchId },
       orderBy: { createdAt: "desc" },
       take: CHAT_HISTORY_LIMIT,
       include: { author: { select: { id: true, username: true, displayUsername: true } } },
     });
-    const players = new Set([match.player1Id, match.player2Id]);
+    const players = new Set(match.seats.map((seat) => seat.userId));
     return { ok: true, data: messages.reverse().map((m) => toDto(m, players)) };
   }
 
@@ -179,8 +184,8 @@ export class JudgeService {
       data: { matchId, authorId: userId, body },
       include: { author: { select: { id: true, username: true, displayUsername: true } } },
     });
-    const match = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { player1Id: true, player2Id: true } });
-    await this.deps.sendChat(toDto(message, new Set([match.player1Id, match.player2Id])));
+    const match = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { seats: { select: { userId: true } } } });
+    await this.deps.sendChat(toDto(message, new Set(match.seats.map((seat) => seat.userId))));
     return { ok: true, data: undefined };
   }
 

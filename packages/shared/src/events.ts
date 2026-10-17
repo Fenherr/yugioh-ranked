@@ -1,5 +1,7 @@
 // Contrat Socket.IO entre le navigateur et le serveur temps réel.
 
+import type { CommanderCommand, CommanderLive, CommanderLiveError } from "./commander-live.ts";
+import type { CommanderPlayerCount, GameKind } from "./games.ts";
 import type { LiveError, LiveState, LpOperation } from "./live.ts";
 import type { CancelReason, MatchOutcome, MatchStatus, Score, TransitionError } from "./match-machine.ts";
 
@@ -13,8 +15,9 @@ export type PublicPlayer = {
 
 export type RatingDelta = { userId: string; before: number; after: number };
 
-/** État d'un match tel que vu par les joueurs (dates en ISO). */
+/** État d'un duel Yu-Gi-Oh! tel que vu par les joueurs (dates en ISO). */
 export type PublicMatch = {
+  game: "YUGIOH";
   id: string;
   status: MatchStatus;
   /** false : match non classé, sans effet sur les cotes. */
@@ -45,13 +48,51 @@ export type PublicMatch = {
   serverNow: string;
 };
 
-/** File classée (cote en jeu) ou non classée (aucun point). */
-export type QueueMode = "RANKED" | "UNRANKED";
-export const QUEUE_MODES: readonly QueueMode[] = ["RANKED", "UNRANKED"];
+/** État d'une partie de Commander (Magic) à 2, 3 ou 4 joueurs : une seule partie, sans chrono, jamais classée. */
+export type CommanderMatch = {
+  game: "MTG_COMMANDER";
+  id: string;
+  status: MatchStatus;
+  ranked: false;
+  playerCount: CommanderPlayerCount;
+  /** Joueurs dans l'ordre des sièges (index = siège dans `live.seats`). */
+  players: PublicPlayer[];
+  readyDeadline: string;
+  startedAt: string | null;
+  phaseDeadline: string | null;
+  /** Déclaration en attente : vainqueur annoncé (null = partie nulle) et joueurs l'ayant confirmée. */
+  declaration: { byId: string; winnerId: string | null; confirmedBy: string[] } | null;
+  /** Vainqueur (null avec le statut COMPLETED = partie nulle). */
+  winnerId: string | null;
+  /** Partie gagnée parce que tous les autres joueurs ont abandonné. */
+  conceded: boolean;
+  cancelReason: CancelReason | null;
+  live: CommanderLive;
+  judgeCall: PublicMatch["judgeCall"];
+  serverNow: string;
+};
+
+/** Match de n'importe quel jeu (diffusé dans la salle). */
+export type AnyMatch = PublicMatch | CommanderMatch;
+
+/**
+ * Files d'attente : Yu-Gi-Oh! classée (cote en jeu) ou non classée, et Commander à 2, 3 ou 4 joueurs.
+ */
+export type QueueMode = "RANKED" | "UNRANKED" | "COMMANDER_2" | "COMMANDER_3" | "COMMANDER_4";
+export const QUEUE_MODES: readonly QueueMode[] = ["RANKED", "UNRANKED", "COMMANDER_2", "COMMANDER_3", "COMMANDER_4"];
+
+/** Nombre de joueurs d'une file Commander (null pour les files Yu-Gi-Oh!). */
+export function commanderQueueSize(mode: QueueMode): CommanderPlayerCount | null {
+  if (mode === "COMMANDER_2") return 2;
+  if (mode === "COMMANDER_3") return 3;
+  if (mode === "COMMANDER_4") return 4;
+  return null;
+}
 
 export type QueueStatus =
   | { inQueue: false }
-  | { inQueue: true; mode: QueueMode; since: string; window: number };
+  /** `window` : écart de cote accepté (Yu-Gi-Oh!) ; `waiting` : joueurs dans la file (Commander). */
+  | { inQueue: true; mode: QueueMode; since: string; window: number; waiting: number };
 
 export type ActionError =
   | TransitionError
@@ -75,7 +116,8 @@ export type ActionError =
   | "FRIEND_OFFLINE"
   | "FRIEND_BUSY"
   | "CHALLENGE_EXPIRED"
-  | LiveError;
+  | LiveError
+  | CommanderLiveError;
 
 export type UserRole = "user" | "judge" | "admin";
 
@@ -85,9 +127,13 @@ export type RoomRole = "player" | "judge" | "spectator";
 /** Match en direct, tel qu'affiché dans la liste des matchs à regarder. */
 export type LiveMatchSummary = {
   id: string;
+  game: GameKind;
   status: MatchStatus;
   ranked: boolean;
-  players: [{ username: string; rating: number }, { username: string; rating: number }];
+  /** Joueurs dans l'ordre des sièges (2 en Yu-Gi-Oh!, 2 à 4 en Commander). */
+  players: { username: string; rating: number }[];
+  /** Commander : points de vie de chaque joueur (null en Yu-Gi-Oh!). */
+  lives: number[] | null;
   /** Cote moyenne des deux joueurs (arrondie). */
   averageRating: number;
   games: [number, number];
@@ -149,7 +195,8 @@ export type FriendsSnapshot = { friends: Friend[]; requests: FriendRequest[] };
 export type DirectMessage = { id: string; fromId: string; toId: string; body: string; createdAt: string };
 
 /** Défi en duel non classé envoyé à un ami (valable quelques dizaines de secondes). */
-export type Challenge = { fromId: string; fromName: string; toId: string; expiresAt: string };
+/** `game` : jeu du duel proposé (Commander : partie à 2 joueurs). */
+export type Challenge = { fromId: string; fromName: string; toId: string; expiresAt: string; game: GameKind };
 
 /** Appel visible dans le tableau des judges. */
 export type JudgeCallSummary = {
@@ -158,7 +205,9 @@ export type JudgeCallSummary = {
   status: "OPEN" | "TAKEN";
   createdAt: string;
   openedBy: string;
-  players: [string, string];
+  game: GameKind;
+  /** Pseudos des joueurs, dans l'ordre des sièges (2 à 4). */
+  players: string[];
   judge: { id: string; name: string } | null;
 };
 
@@ -199,7 +248,7 @@ export type DeclarePayload =
 export interface ServerToClientEvents {
   "queue:status": (status: QueueStatus) => void;
   "match:found": (payload: { matchId: string }) => void;
-  "match:state": (match: PublicMatch) => void;
+  "match:state": (match: AnyMatch) => void;
   /** Envoyé à la connexion si le joueur a un match en cours. */
   "session:active-match": (payload: { matchId: string } | null) => void;
   /** Présence dans la salle du match (joueur ou judge spectateur). */
@@ -228,7 +277,7 @@ export interface ClientToServerEvents {
   "session:get": (ack: Ack<SessionSnapshot>) => void;
   "queue:join": (payload: { mode: QueueMode }, ack: Ack<QueueStatus>) => void;
   "queue:leave": (ack: Ack<QueueStatus>) => void;
-  "match:join": (payload: { matchId: string }, ack: Ack<PublicMatch>) => void;
+  "match:join": (payload: { matchId: string }, ack: Ack<AnyMatch>) => void;
   /** Quitte la salle d'un match (spectateur ou judge qui change de page). */
   "match:leave": (payload: { matchId: string }) => void;
   "match:ready": (payload: { matchId: string }, ack: Ack) => void;
@@ -238,6 +287,10 @@ export interface ClientToServerEvents {
   "match:dispute": (payload: { matchId: string }, ack: Ack) => void;
   "match:concede": (payload: { matchId: string }, ack: Ack) => void;
   "live:action": (payload: { matchId: string; command: LiveCommand }, ack: Ack) => void;
+  /** Commander : ses propres compteurs (PV, poison, dégâts de commandant reçus, abandon). */
+  "commander:action": (payload: { matchId: string; command: CommanderCommand }, ack: Ack) => void;
+  /** Commander : annonce du vainqueur (`winnerId`) ou d'une partie nulle (`null`), à confirmer par les autres. */
+  "commander:declare": (payload: { matchId: string; winnerId: string | null }, ack: Ack) => void;
   /** Serveurs STUN/TURN (identifiants TURN temporaires). */
   "rtc:ice-servers": (ack: Ack<IceServer[]>) => void;
   "rtc:signal": (payload: { matchId: string; signal: RtcSignal; channel?: "duel" | "spectate"; to?: string }) => void;
@@ -258,6 +311,10 @@ export interface ClientToServerEvents {
   "judge:set-live": (payload: { matchId: string; lp: [number, number]; games: [number, number] }, ack: Ack) => void;
   "judge:game-loss": (payload: { matchId: string; slot: 0 | 1 }, ack: Ack) => void;
   "judge:decide": (payload: { matchId: string; outcome: MatchOutcome }, ack: Ack) => void;
+  /** Commander : correction des compteurs d'un joueur par le judge. */
+  "judge:commander-set": (payload: { matchId: string; seat: number; life: number; poison: number; commanderDamage: number[] }, ack: Ack) => void;
+  /** Commander : décision du judge (vainqueur, ou partie nulle avec `null`). */
+  "judge:commander-decide": (payload: { matchId: string; winnerId: string | null }, ack: Ack) => void;
   // Amis, messages privés et défis
   "friends:list": (ack: Ack<FriendsSnapshot>) => void;
   "friends:request": (payload: { username: string }, ack: Ack) => void;
@@ -267,7 +324,7 @@ export interface ClientToServerEvents {
   "dm:history": (payload: { userId: string }, ack: Ack<DirectMessage[]>) => void;
   "dm:send": (payload: { userId: string; body: string }, ack: Ack<DirectMessage>) => void;
   "dm:read": (payload: { userId: string }) => void;
-  "challenge:send": (payload: { userId: string }, ack: Ack<Challenge>) => void;
+  "challenge:send": (payload: { userId: string; game?: GameKind }, ack: Ack<Challenge>) => void;
   "challenge:cancel": (payload: { userId: string }) => void;
   "challenge:respond": (payload: { userId: string; accept: boolean }, ack: Ack<{ matchId: string | null }>) => void;
 }

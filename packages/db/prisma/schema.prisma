@@ -59,6 +59,9 @@ model User {
   directMessagesReceived DirectMessage[] @relation("dmRecipient")
   seasonStandings        SeasonStanding[]
   avatar                 Avatar?
+  matchSeats             MatchSeat[]
+  // Judges : jeux pour lesquels ils reçoivent les appels (vide = tous)
+  judgeGames             GameKind[] @default([])
 
   @@index([rating])
   @@map("user")
@@ -124,6 +127,11 @@ enum MatchStatus {
   CANCELLED
 }
 
+enum GameKind {
+  YUGIOH
+  MTG_COMMANDER
+}
+
 enum MatchOutcome {
   P1_WIN
   P2_WIN
@@ -138,6 +146,8 @@ enum CancelReason {
 
 model Match {
   id            String        @id @default(cuid())
+  game          GameKind      @default(YUGIOH)
+  playerCount   Int           @default(2) // Commander : 2 à 4 joueurs (voir MatchSeat)
   player1Id     String
   player2Id     String
   player1       User          @relation("player1", fields: [player1Id], references: [id])
@@ -157,6 +167,10 @@ model Match {
   declaredOutcome MatchOutcome?
   conceded      Boolean       @default(false)
   timeExpired   Boolean       @default(false)
+  // Commander : vainqueur (null avec COMPLETED = partie nulle), déclaration en attente et confirmations
+  winnerId         String?
+  declaredWinnerId String?
+  confirmedBy      String[]   @default([])
   readyDeadline DateTime
   startedAt     DateTime?
   endsAt        DateTime?
@@ -169,11 +183,29 @@ model Match {
   events        MatchEvent[]
   judgeCalls    JudgeCall[]
   chatMessages  ChatMessage[]
+  seats         MatchSeat[]
 
+  @@index([game, status])
   @@index([player1Id, createdAt])
   @@index([player2Id, createdAt])
   @@index([status])
   @@map("match")
+}
+
+// Joueurs d'un match, dans l'ordre des sièges : 2 en Yu-Gi-Oh! (sièges 0 et 1 = player1 / player2),
+// 2 à 4 en Commander. Source de vérité de « qui joue ce match » (présence, historique, accès à la salle).
+model MatchSeat {
+  matchId String
+  match   Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  seat    Int
+  userId  String
+  user    User    @relation(fields: [userId], references: [id])
+  ready   Boolean @default(false) // Commander (en Yu-Gi-Oh!, voir player1Ready / player2Ready)
+
+  @@id([matchId, seat])
+  @@unique([matchId, userId])
+  @@index([userId])
+  @@map("match_seat")
 }
 
 model RatingChange {

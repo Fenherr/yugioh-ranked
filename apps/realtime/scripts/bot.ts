@@ -3,7 +3,7 @@
 //
 //   npm run bot -w realtime -- <email> <mot de passe> [--dispute] [--unranked]
 
-import type { ClientToServerEvents, PublicMatch, ServerToClientEvents } from "@ygo/shared";
+import type { AnyMatch, ClientToServerEvents, ServerToClientEvents } from "@ygo/shared";
 import { io, type Socket } from "socket.io-client";
 
 const [email, password, ...flags] = process.argv.slice(2);
@@ -55,7 +55,8 @@ async function joinMatch(matchId: string) {
   await react(joined.data);
 }
 
-async function react(match: PublicMatch) {
+async function react(match: AnyMatch) {
+  if (match.game !== "YUGIOH") return console.info("🤖 Le bot ne joue qu'au Yu-Gi-Oh!");
   const key = `${match.id}:${match.status}`;
   if (handled.has(key)) return;
   handled.add(key);
