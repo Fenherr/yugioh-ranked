@@ -1,5 +1,5 @@
 import { prisma } from "@ygo/db";
-import { GAMES } from "@ygo/shared";
+import { canModerate, GAMES } from "@ygo/shared";
 import { Gavel } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -32,5 +32,7 @@ async function Gate() {
   const user = await requireJudge();
   const { judgeGames } = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { judgeGames: true } });
   // Liste vide en base = tous les jeux.
-  return <JudgeDashboard userId={user.id} initialGames={judgeGames.length === 0 ? [...GAMES] : judgeGames} />;
+  return (
+    <JudgeDashboard userId={user.id} games={judgeGames.length === 0 ? [...GAMES] : judgeGames} canModerate={canModerate(user.role)} />
+  );
 }

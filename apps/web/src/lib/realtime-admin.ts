@@ -34,4 +34,7 @@ export const resolveCommanderMatch = (matchId: string, decision: { winnerId: str
 export const cancelMatch = (matchId: string, adminId: string) =>
   callInternal(`/internal/matches/${encodeURIComponent(matchId)}/cancel`, { adminId });
 
+/** Jeux arbitrés d'un judge modifiés : le serveur temps réel les applique à ses onglets ouverts. */
+export const refreshJudgeGames = (userId: string) => callInternal(`/internal/users/${encodeURIComponent(userId)}/judge-games`);
+
 export const disconnectUser = (userId: string) => callInternal(`/internal/users/${encodeURIComponent(userId)}/disconnect`);

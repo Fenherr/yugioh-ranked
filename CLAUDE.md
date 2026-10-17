@@ -47,7 +47,8 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - Files Commander : premier arrivé premier servi, groupes complets ; `queue:status.waiting` donne le nombre de joueurs en attente.
 - Jeu et format choisis : cookies `game` / `format` (`lib/game-common.ts`, `game.ts` côté navigateur avec `useGame` / `useFormat` / `useSelectGame`, `game-server.ts` côté serveur), sélecteurs dans l'en-tête ; ils filtrent la page Jouer, les matchs en direct, l'accueil, le classement, le profil, la banlist et le format des défis entre amis. Libellés : `formatLabel(t, format)`.
 - Banlists (`lib/banlists.ts`, analyse pure dans `lib/banlist-parse.ts`) : `"use cache"` + `cacheLife`, réponses brutes en `no-store` (Genesys pèse ~25 Mo). Pastille « New » : `recentChanges` (Konami pour Yu-Gi-Oh! Standard, sinon table `banlist_snapshot`).
-- Judges : `User.judgeGames` (vide = tous) ; chaque socket abonné ne reçoit que les appels de ses jeux ; alerte sonore + notification dans l'en-tête (`JudgeCallWatcher`), sauf si le judge joue lui-même un match.
+- Rôles (`packages/shared/src/roles.ts`) : joueur < judge < modérateur < admin, `canJudge` / `canModerate` (ne plus comparer `role === "judge"`). Modérateur nommé par l'admin seulement ; il arbitre comme un judge et attribue les jeux des judges (`/moderation`, `setJudgeGamesAction`, puis `/internal/users/:id/judge-games` pour appliquer le changement aux onglets ouverts).
+- Judges : `User.judgeGames` (vide = tous, attribués par la modération) ; chaque socket abonné ne reçoit que les appels de ses jeux ; alerte sonore + notification dans l'en-tête (`JudgeCallWatcher`), sauf si le judge joue lui-même un match.
 
 **Flux clés**
 - Le socket s'authentifie une fois à la connexion : realtime appelle `GET {web}/api/auth/get-session` avec les cookies du navigateur (`apps/realtime/src/auth.ts`).
@@ -130,6 +131,10 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Message privé** : cliquer sur la notification ouvre la conversation.
 - Tests : 64 unitaires (shared), 18 unitaires web, 45 d'intégration, 37 E2E (chacun passé ; Commander à 4, en WebRTC maillé, reste sensible à la charge de la machine dans la suite complète), build OK.
 
+### Branche `moderation` (17 octobre 2026, pas encore fusionnée)
+- **Rôle de modérateur** : attribué et retiré par l'admin seulement ; arbitre comme un judge ; page **Modération** pour attribuer les jeux de chaque judge (les judges ne les choisissent plus eux-mêmes), appliqués tout de suite à leurs onglets ouverts.
+- Tests : 65 unitaires (shared), 18 unitaires web, 46 d'intégration, 38 E2E.
+
 ### Reste à faire
 - Redéployer le serveur : la production n'a ni Magic (Commander, Standard, Pauper), ni les formats et banlists, ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
@@ -163,6 +168,7 @@ Choix techniques :
 - **Non classé** (choix de l'utilisateur : file dédiée + défi entre amis) : appariement par cote quand même, pour des matchs équilibrés ; mêmes règles et même arbitrage que le classé. Les statistiques de dé ne comptent que les matchs classés, comme les victoires / défaites.
 - **Commander** (choix de l'utilisateur) : jamais classé ; une seule partie, sans chrono ; **2 joueurs : 20 PV** (comme le Duel Commander) mais avec la règle des 21 blessures de commandant ; **3-4 joueurs : 40 PV** (règles officielles) ; 10 poisons font perdre. Sélecteur de jeu global dans l'en-tête.
 - **Commander, résultat** : un joueur annonce le vainqueur (le dernier en jeu est proposé) ou une partie nulle ; tous les autres confirment (validation automatique au bout de 5 min pour les absents) ; une contestation va à l'admin. Victoire automatique quand tous les autres ont **abandonné** (pas quand un compteur tombe à 0 : une erreur de saisie se corrige).
+- **Modération** (choix de l'utilisateur) : rôle de modérateur donné par l'admin seulement ; seuls les modérateurs et l'admin attribuent les jeux arbitrés par les judges. Hiérarchie joueur < judge < modérateur < admin (un modérateur peut aussi arbitrer), pour éviter les rôles multiples.
 - **Formats** (choix de l'utilisateur) : un classement par format (Commander exclu) ; Magic Standard et Pauper suivent les règles Yu-Gi-Oh! (Bo3, 50 min, mêmes règles de temps écoulé), 20 PV. Genesys : plafond de 100 points, Lien et Pendule interdits. Edison : liste TCG de mars 2010, figée.
 - **Pastille « New »** (demandée par l'utilisateur) : pour Yu-Gi-Oh! Standard, les changements viennent de la liste officielle Konami (colonne « Remarks ») et non d'une comparaison de versions YGOPRODeck, jugée moins fiable par l'utilisateur.
 - **Défi entre amis = toujours non classé** : un défi choisi ne doit pas pouvoir servir à gonfler une cote (arrangements entre amis).

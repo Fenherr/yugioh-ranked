@@ -29,7 +29,7 @@ test("sélecteur de jeu : page Jouer, classement et accueil en Magic", async ({ 
 });
 
 test("Commander à 3 : caméras croisées, compteurs, élimination, appel au judge, résultat confirmé par tous", async ({ browser, baseURL }) => {
-  const judge = await judgePage(browser, baseURL!);
+  const judge = await judgePage(browser, baseURL!, ["MAGIC"]);
   const pod = await commanderPod(browser, baseURL!, 3);
   const [p1, p2, p3] = pod.pages;
   try {
@@ -54,13 +54,9 @@ test("Commander à 3 : caméras croisées, compteurs, élimination, appel au jud
     for (let i = 0; i < 10; i++) await poison.click();
     await expect(p1.getByText("Éliminé").first()).toBeVisible();
 
-    // Le judge (qui n'arbitre que Magic) est prévenu de l'appel, même hors du tableau des appels.
+    // Le judge (à qui la modération n'a attribué que Magic) est prévenu de l'appel, même hors du tableau des appels.
     await judge.page.goto("/judge");
-    const yugioh = judge.page.getByRole("checkbox", { name: "Yu-Gi-Oh!" });
-    if (await yugioh.isChecked()) {
-      await yugioh.uncheck();
-      await expect(judge.page.getByText("Jeux arbitrés enregistrés.")).toBeVisible();
-    }
+    await expect(judge.page.getByLabel("Jeux que j'arbitre")).toContainText("Magic");
     // Navigation dans le site (l'alerte reste abonnée), comme un judge qui quitte le tableau des appels.
     await judge.page.getByRole("link", { name: "Duel Arena" }).click();
     await judge.page.waitForURL(new RegExp(`^${baseURL}/$`));

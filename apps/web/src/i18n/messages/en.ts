@@ -20,6 +20,7 @@ export const en: Messages = {
     validate: "Confirm",
   },
   nav: {
+    moderation: "Moderation",
     menu: "Menu",
     banlist: "Banlist",
     glossary: "Glossary",
@@ -699,6 +700,8 @@ export const en: Messages = {
       open: "View calls",
     },
     games: {
+      assigned: "Assigned by the moderators.",
+      edit: "Edit",
       title: "Games I judge",
       atLeastOne: "Choose at least one game.",
       saved: "Judged games saved.",
@@ -879,6 +882,20 @@ export const en: Messages = {
       MECHANICS: "Common mechanics",
       CONCEPTS: "Game concepts",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Moderation",
+    intro: "Choose the games each judge handles: they only receive calls for those games (list and sound alert).",
+    judges: "Judges",
+    none: "No judges yet. Judges and moderators are appointed by the administrator.",
+    saved: "Games saved for {name}.",
+    gamesOf: "Games judged by {name}",
+    gameOf: "{game} for {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Moderator",
+      admin: "Admin",
     },
   },
 };

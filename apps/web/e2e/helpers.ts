@@ -79,10 +79,15 @@ export async function ensureTestAdmin(baseURL: string) {
   await withDb((db) => db.query(`UPDATE "user" SET role = 'admin' WHERE email = $1`, [TEST_ADMIN.email]));
 }
 
-/** Navigateur isolé, connecté avec le compte judge de test (rôle « judge »). */
-export async function judgePage(browser: Browser, baseURL: string) {
+/**
+ * Navigateur isolé, connecté avec le compte judge de test (rôle « judge »).
+ * `games` : jeux arbitrés (attribués d'ordinaire par la modération) ; vide = tous.
+ */
+export async function judgePage(browser: Browser, baseURL: string, games: ("YUGIOH" | "MAGIC")[] = []) {
   await ensureAccount(baseURL, TEST_JUDGE);
-  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge', "judgeGames" = '{}' WHERE email = $1`, [TEST_JUDGE.email]));
+  await withDb((db) =>
+    db.query(`UPDATE "user" SET role = 'judge', "judgeGames" = $2::"GameKind"[] WHERE email = $1`, [TEST_JUDGE.email, games]),
+  );
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   return { page: await signedInPage(context, TEST_JUDGE, baseURL), close: () => context.close() };
 }

@@ -20,6 +20,7 @@ export const pt: Messages = {
     validate: "Confirmar",
   },
   nav: {
+    moderation: "Moderação",
     menu: "Menu",
     banlist: "Banlist",
     glossary: "Glossário",
@@ -699,6 +700,8 @@ export const pt: Messages = {
       open: "Ver chamadas",
     },
     games: {
+      assigned: "Atribuídos pela moderação.",
+      edit: "Alterar",
       title: "Jogos que arbitro",
       atLeastOne: "Escolhe pelo menos um jogo.",
       saved: "Jogos guardados.",
@@ -879,6 +882,20 @@ export const pt: Messages = {
       MECHANICS: "Mecânicas frequentes",
       CONCEPTS: "Conceitos de jogo",
       COMMANDER: "Commander",
+    },
+  },
+  moderation: {
+    title: "Moderação",
+    intro: "Escolhe os jogos que cada judge arbitra: só recebe as chamadas desses jogos (lista e alerta sonoro).",
+    judges: "Judges",
+    none: "Ainda não há judges. Judges e moderadores são nomeados pelo administrador.",
+    saved: "Jogos de {name} guardados.",
+    gamesOf: "Jogos arbitrados por {name}",
+    gameOf: "{game} para {name}",
+    roles: {
+      judge: "Judge",
+      moderator: "Moderador",
+      admin: "Admin",
     },
   },
 };

@@ -54,7 +54,7 @@ Choisissez Magic puis le format Commander dans l'en-tête : la page Jouer propos
 - **Salle** : toutes les caméras (vidéo en pair-à-pair maillée, débit plafonné à 1 Mb/s par adversaire à 3-4 joueurs) ; chaque joueur tient ses compteurs (PV, poison, blessures reçues de chaque commandant), visibles de tous ; barre des compteurs en plein écran.
 - **Fin de partie** : élimination automatique ; un joueur annonce le vainqueur ou une partie nulle, tous les autres confirment ; contestation → admin. Tous les autres ont abandonné → victoire automatique.
 - Judges (avec correction des compteurs), spectateurs et leur chat, défi entre amis (partie à 2), historique sur le profil : comme en Yu-Gi-Oh!.
-- **Judges** : chacun choisit les jeux qu'il arbitre (tableau des appels) ; un son et une notification signalent chaque nouvel appel, sauf pendant ses propres matchs.
+- **Judges** : les modérateurs leur attribuent les jeux qu'ils arbitrent (voir « Modération ») ; un son et une notification signalent chaque nouvel appel, sauf pendant leurs propres matchs.
 
 ## Duels non classés
 
@@ -98,11 +98,19 @@ Les comptes dont l'email figure dans `ADMIN_EMAILS` deviennent administrateurs �
 
 Les décisions passent par l'API interne du serveur temps réel (`INTERNAL_API_SECRET`, partagé entre les deux applications) pour que les cotes et la diffusion aux joueurs suivent exactement le même chemin qu'un match normal.
 
+## Rôles et modération
+
+Rôles, du moins au plus étendu : **joueur < judge < modérateur < admin** ; chaque rôle a les pouvoirs des précédents (`packages/shared/src/roles.ts` : `canJudge`, `canModerate`).
+
+- **Modérateur** : nommé et retiré par l'admin seulement (Administration → Joueurs → « Nommer modérateur ») ; arbitre comme un judge et attribue les jeux de chaque judge sur la page **Modération** (`/moderation`, menu du compte).
+- Un judge ne choisit plus lui-même ses jeux : ils sont attribués par un modérateur ou l'admin.
+
 ## Judges (arbitres)
 
 Pendant un match, chaque joueur peut **appeler un judge** (bouton dans le cadre « Judge & chat »). Un chat s'ouvre entre les deux joueurs et le judge.
 
-- **Nommer un judge** : Administration → Joueurs → « Nommer judge ». Les administrateurs sont judges d'office.
+- **Nommer un judge** : Administration → Joueurs → « Nommer judge ». Les modérateurs et les administrateurs sont judges d'office.
+- **Jeux arbitrés** : attribués par les modérateurs et l'admin (page **Modération**), affichés en lecture seule sur le tableau des appels ; un changement s'applique tout de suite aux onglets ouverts du judge.
 - **Tableau des appels** (`/judge`, lien « Judge » dans l'en-tête) : mis à jour en direct, avec notification des nouveaux appels.
 - **Salle d'arbitrage** : le judge voit et entend les deux terrains en direct (sans caméra de son côté), les PV et les manches. Il peut **parler aux deux joueurs** (« Activer mon micro », coupable à tout moment) et dispose d'outils : temps additionnel (+1, +3, +5 min, 15 min au plus par match), correction des PV et des manches, perte de manche, décision sur le match (avec mise à jour des cotes), clôture de l'appel. Quand l'appel qu'il a pris se termine (clôture ou fin du match), il revient automatiquement au tableau des appels.
 - Seul le judge qui a pris l'appel (ou un administrateur) peut agir ; les autres judges peuvent observer. Chaque action est annoncée dans le chat et tracée dans le journal du match (visible dans l'administration, avec la transcription du chat).

@@ -964,6 +964,39 @@ describe("Commander (Magic) : parties à 2, 3 ou 4 joueurs", () => {
     expect(await decided).toMatchObject({ winnerId: ids[1] });
   });
 
+  it("modérateur : arbitre comme un judge ; jeux changés par la modération appliqués à ses onglets ouverts", async () => {
+    const { matchId, seats } = await commanderPod(3);
+    await startPod(matchId, seats);
+    const moderatorId = await createPlayer({ role: "moderator" });
+    await prisma.user.update({ where: { id: moderatorId }, data: { judgeGames: ["YUGIOH"] } });
+    const moderator = await connect(moderatorId);
+    expect(await moderator.emitWithAck("judge:subscribe")).toMatchObject({ ok: true });
+    // Yu-Gi-Oh! seulement : l'appel de la partie de Commander ne lui parvient pas.
+    let sawCall = false;
+    moderator.on("judge:calls", (calls) => {
+      if (calls.some((c) => c.matchId === matchId)) sawCall = true;
+    });
+    expect(await seats[1].emitWithAck("judge:call", { matchId })).toEqual({ ok: true, data: undefined });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(sawCall).toBe(false);
+
+    // Magic attribué par la modération : la liste filtrée arrive aussitôt, sans nouvel abonnement.
+    const received = new Promise<JudgeCallSummary[]>((resolve) =>
+      moderator.on("judge:calls", (calls) => {
+        if (calls.some((c) => c.matchId === matchId)) resolve(calls);
+      }),
+    );
+    await prisma.user.update({ where: { id: moderatorId }, data: { judgeGames: ["MAGIC"] } });
+    const response = await fetch(`${url}/internal/users/${moderatorId}/judge-games`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-internal-secret": INTERNAL_SECRET },
+      body: "{}",
+    });
+    expect(response.status).toBe(200);
+    const call = (await received).find((c) => c.matchId === matchId)!;
+    expect(await moderator.emitWithAck("judge:take", { callId: call.id })).toMatchObject({ ok: true });
+  });
+
   it("défi Commander entre amis : partie à 2 joueurs (20 PV)", async () => {
     const [aId, bId] = [await createPlayer(), await createPlayer()];
     await prisma.friendship.create({ data: { requesterId: aId, addresseeId: bId, status: "ACCEPTED" } });
