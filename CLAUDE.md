@@ -115,14 +115,14 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - **Mots de passe en Argon2id** (`lib/password.ts`), anciens hachages scrypt convertis à la connexion. Vérifié dans l'image Docker de production.
 - Tests : 49 unitaires (shared), 12 unitaires web, 36 d'intégration, 32 E2E, build OK.
 
-### Branche `commander` (pas encore fusionnée)
+### Magic : Commander (fusionné sur `main` et poussé le 17 octobre 2026)
 - **Magic : Commander** à 2, 3 ou 4 joueurs : sélecteur de jeu dans l'en-tête, files par nombre de joueurs, salle avec toutes les caméras (2 : disposition Yu-Gi-Oh! ; 3 : deux adversaires côte à côte ; 4 : grille 2 × 2), compteurs (PV, poison, blessures de chaque commandant), élimination automatique, abandon, déclaration du vainqueur ou d'une partie nulle confirmée par **tous** les autres joueurs, litige tranché par l'admin, judges (correction des compteurs, décision), spectateurs (toutes les caméras, chat), défi entre amis (partie à 2), historique et statistiques sur le profil.
 - **Judges** : choix des jeux arbitrés (tableau des appels), alerte sonore et notification à chaque nouvel appel, sauf pendant leur propre match.
 - **Photo de profil** : choix de la zone (glisser + zoom), GIF animés conservés (recadrage par `sharp` sur le serveur, WebP animé), envoi par `POST /api/avatars`.
 - Mentions Wizards of the Coast (Politique sur le contenu de fans) dans le pied de page, les mentions légales et les CGU.
 - Tests : 61 unitaires (shared), 12 unitaires web, 42 d'intégration, 35 E2E, build OK ; `sharp` et Argon2 vérifiés dans l'image Docker.
 
-### Ajouté ensuite sur la branche `commander` (17 octobre 2026, pas encore fusionné)
+### Formats, banlists, glossaire (fusionnés sur `main` et poussés le 17 octobre 2026)
 - **Formats** : Yu-Gi-Oh! Standard / Genesys / Edison, Magic Commander / Standard / Pauper ; sélecteur de format dans l'en-tête ; Magic Standard et Pauper comme Yu-Gi-Oh! (Bo3, 50 min, 20 PV) ; **cote, classement et saisons par format** (Commander jamais classé) ; profil et administration par format.
 - **Banlist** par format (`/banlist`), toujours à jour, onglets « Derniers changements » / interdites / limitées / semi-limitées (ou bannies / Game Changers / points), pastille « New » et cartes redevenues illimitées (liste officielle Konami pour Yu-Gi-Oh! Standard).
 - **Glossaire des mots-clés Magic** (`/glossary`, FR / EN).
@@ -131,7 +131,7 @@ Monorepo : `apps/web` (Next.js 16, routes sous `app/[lang]`), `apps/realtime` (F
 - Tests : 64 unitaires (shared), 18 unitaires web, 45 d'intégration, 37 E2E (chacun passé ; Commander à 4, en WebRTC maillé, reste sensible à la charge de la machine dans la suite complète), build OK.
 
 ### Reste à faire
-- Redéployer le serveur : la production n'a ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
+- Redéployer le serveur : la production n'a ni Magic (Commander, Standard, Pauper), ni les formats et banlists, ni les spectateurs, ni les pages légales, ni le non classé, les amis, les saisons, la liste des matchs en direct, les réglages du compte et les langues (migrations appliquées au démarrage) : `git pull` + `docker compose … up -d --build` (voir plus bas).
 - Créer la boîte mail `contact@duelarena.fr` chez Hostinger (affichée sur toutes les pages légales).
 - Relais TURN (`docker compose --profile turn`, `TURN_URLS` / `TURN_SECRET`) : à vérifier en production si des joueurs en 4G ou en réseau d'entreprise n'arrivent pas à se voir.
 - Facultatif : faire relire les textes légaux par un juriste (modèles solides, mais non relus).
