@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { activeMatchIdsOf } from "@/lib/admin";
 import { auth } from "@/lib/auth";
-import { AVATAR_MAX_BYTES, detectImageType, removeAvatar, saveAvatar } from "@/lib/avatars";
+import { removeAvatar } from "@/lib/avatars";
 import { getActionT } from "@/i18n/server";
 import { isForbiddenUsername } from "@/lib/forbidden-words";
 import { cancelMatch, disconnectUser } from "@/lib/realtime-admin";
@@ -58,21 +58,6 @@ export async function changeUsernameAction(raw: string): Promise<Result> {
 }
 
 /** Nouvelle photo de profil (déjà recadrée en carré et compressée par le navigateur). */
-export async function uploadAvatarAction(form: FormData): Promise<Result> {
-  const user = await requireUser();
-  const t = await getActionT();
-  const file = form.get("avatar");
-  if (!(file instanceof File) || file.size === 0 || file.size > AVATAR_MAX_BYTES) {
-    return { ok: false, message: t("settings.avatar.tooBig") };
-  }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const mimeType = detectImageType(bytes);
-  if (!mimeType) return { ok: false, message: t("settings.avatar.invalid") };
-  await saveAvatar(user.id, bytes, mimeType);
-  refresh();
-  return { ok: true, message: t("settings.avatar.saved") };
-}
-
 export async function removeAvatarAction(): Promise<Result> {
   const user = await requireUser();
   const t = await getActionT();

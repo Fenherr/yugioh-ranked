@@ -1,6 +1,6 @@
 "use client";
 
-import { type LiveCommand, type LiveState, liveWinner, type Slot, STARTING_LP } from "@ygo/shared";
+import { type DuelFormatId, FORMATS, type LiveCommand, type LiveState, liveWinner, type Slot, startingLpOf } from "@ygo/shared";
 import { Clock, Divide, EyeOff, Heart, Minus, Plus, RotateCcw, Skull, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 
 type Send = (command: LiveCommand) => Promise<boolean>;
 
-const QUICK_DAMAGE = [100, 500, 1000];
+/** Raccourcis de PV du format (100 / 500 / 1000 et ½ en Yu-Gi-Oh! ; 1 / 2 / 3 / 5 en Magic). */
+const shortcutsOf = (format: DuelFormatId) => ({ quick: FORMATS[format].quickDamage, halve: FORMATS[format].halve });
 
 export function ScoreBar({ live, mySlot, myName, opponentName }: { live: LiveState; mySlot: Slot; myName: string; opponentName: string }) {
   const t = useT();
@@ -28,9 +29,9 @@ export function ScoreBar({ live, mySlot, myName, opponentName }: { live: LiveSta
   );
 }
 
-function LpValue({ value, large }: { value: number; large?: boolean }) {
+function LpValue({ value, start, large }: { value: number; start: number; large?: boolean }) {
   const t = useT();
-  const ratio = Math.min(1, value / STARTING_LP);
+  const ratio = Math.min(1, value / start);
   return (
     <div className="flex flex-col gap-1.5">
       <span
@@ -79,7 +80,7 @@ export function OpponentLp({ live, slot, name }: { live: LiveState; slot: Slot; 
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
       <p className="text-sm text-muted-foreground">{t("lp.of", { name })}</p>
-      <LpValue value={live.lp[slot]} />
+      <LpValue value={live.lp[slot]} start={startingLpOf(live)} />
       <History live={live} slot={slot} />
     </div>
   );
@@ -106,7 +107,20 @@ function useMyLp(live: LiveState, slot: Slot, send: Send, disabled: boolean) {
   return { lp, decided, locked, amount, setAmount, valid, canUndoLp, apply, gameLost };
 }
 
-export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Slot; send: Send; disabled: boolean }) {
+export function MyLp({
+  live,
+  slot,
+  send,
+  disabled,
+  format,
+}: {
+  live: LiveState;
+  slot: Slot;
+  send: Send;
+  disabled: boolean;
+  format: DuelFormatId;
+}) {
+  const { quick, halve } = shortcutsOf(format);
   const t = useT();
   const { lp, decided, locked, amount, setAmount, valid, canUndoLp, apply, gameLost } = useMyLp(live, slot, send, disabled);
   const lastGame = live.gameLog.at(-1);
@@ -116,10 +130,10 @@ export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Sl
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-card p-4">
       <p className="text-sm text-muted-foreground">{t("lp.yours")}</p>
-      <LpValue value={lp} large />
+      <LpValue value={lp} start={startingLpOf(live)} large />
 
       <div className="flex flex-wrap gap-1.5">
-        {QUICK_DAMAGE.map((damage) => (
+        {quick.map((damage) => (
           <Button
             key={damage}
             variant="outline"
@@ -130,9 +144,11 @@ export function MyLp({ live, slot, send, disabled }: { live: LiveState; slot: Sl
             −{damage.toLocaleString(t.intl)}
           </Button>
         ))}
-        <Button variant="outline" size="sm" disabled={locked} onClick={() => send({ type: "LP", op: { kind: "halve" } })}>
-          <Divide /> ½
-        </Button>
+        {halve && (
+          <Button variant="outline" size="sm" disabled={locked} onClick={() => send({ type: "LP", op: { kind: "halve" } })}>
+            <Divide /> ½
+          </Button>
+        )}
       </div>
 
       <form
@@ -207,7 +223,9 @@ export function FullscreenLp({
   myName,
   opponentName,
   clock,
+  format,
 }: {
+  format: DuelFormatId;
   live: LiveState;
   mySlot: Slot;
   send: Send;
@@ -219,6 +237,7 @@ export function FullscreenLp({
   const t = useT();
   const [hidden, setHidden] = useState(false);
   const { lp, locked, amount, setAmount, valid, canUndoLp, apply, gameLost } = useMyLp(live, mySlot, send, disabled);
+  const { quick, halve } = shortcutsOf(format);
   const opp: Slot = mySlot === 0 ? 1 : 0;
 
   if (hidden) {
@@ -230,7 +249,7 @@ export function FullscreenLp({
   }
 
   const value = (n: number) => (
-    <span className={cn("font-mono text-3xl font-bold tabular-nums", n === 0 ? "text-destructive" : n <= STARTING_LP / 4 && "text-orange-400")}>
+    <span className={cn("font-mono text-3xl font-bold tabular-nums", n === 0 ? "text-destructive" : n <= startingLpOf(live) / 4 && "text-orange-400")}>
       {n.toLocaleString(t.intl)}
     </span>
   );
@@ -261,7 +280,7 @@ export function FullscreenLp({
       </div>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
-        {QUICK_DAMAGE.map((damage) => (
+        {quick.map((damage) => (
           <Button
             key={damage}
             variant="secondary"
@@ -272,9 +291,11 @@ export function FullscreenLp({
             −{damage.toLocaleString(t.intl)}
           </Button>
         ))}
-        <Button variant="secondary" size="sm" disabled={locked} onClick={() => send({ type: "LP", op: { kind: "halve" } })}>
-          <Divide /> ½
-        </Button>
+        {halve && (
+          <Button variant="secondary" size="sm" disabled={locked} onClick={() => send({ type: "LP", op: { kind: "halve" } })}>
+            <Divide /> ½
+          </Button>
+        )}
         <form
           className="flex gap-1.5"
           onSubmit={(e) => {

@@ -1,3 +1,5 @@
+import { prisma } from "@ygo/db";
+import { GAMES } from "@ygo/shared";
 import { Gavel } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -28,5 +30,7 @@ export default async function JudgePage() {
 
 async function Gate() {
   const user = await requireJudge();
-  return <JudgeDashboard userId={user.id} />;
+  const { judgeGames } = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { judgeGames: true } });
+  // Liste vide en base = tous les jeux.
+  return <JudgeDashboard userId={user.id} initialGames={judgeGames.length === 0 ? [...GAMES] : judgeGames} />;
 }

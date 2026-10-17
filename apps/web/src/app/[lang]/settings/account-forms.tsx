@@ -2,7 +2,7 @@
 
 import { ImageUp, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/auth/field";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -12,7 +12,8 @@ import { useT } from "@/i18n/client";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useUsernameCheck } from "@/lib/use-username-check";
 import { USERNAME_CHANGE_COOLDOWN_DAYS, USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
-import { changeUsernameAction, removeAvatarAction, setPasswordAction, uploadAvatarAction } from "./actions";
+import { changeUsernameAction, removeAvatarAction, setPasswordAction } from "./actions";
+import { AvatarCropper, type Crop } from "./avatar-cropper";
 
 /** Changement de pseudo (vérifié côté serveur : mots interdits, disponibilité, une fois tous les 30 jours). */
 export function UsernameForm({ current, nextChange }: { current: string; nextChange: string | null }) {
@@ -122,33 +123,35 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
   );
 }
 
-const AVATAR_SIZE = 256;
-
-/** Recadre l'image au centre en carré de 256 px et la compresse (WebP, ou JPEG si le navigateur ne sait pas). */
-async function squareAvatar(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = AVATAR_SIZE;
-  canvas.height = AVATAR_SIZE;
-  const context = canvas.getContext("2d")!;
-  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  bitmap.close();
-  const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));
-  const webp = await encode("image/webp");
-  if (webp?.type === "image/webp") return webp;
-  const jpeg = await encode("image/jpeg");
-  if (!jpeg) throw new Error("encodage impossible");
-  return jpeg;
-}
-
-/** Photo de profil : envoi (recadrée et compressée ici), ou retrait. */
+/** Photo de profil : choix de la zone à afficher puis envoi (recadrage sur le serveur, GIF animés compris), ou retrait. */
 export function AvatarForm({ image, name }: { image: string | null; name: string }) {
   const t = useT();
   const router = useRouter();
   const { refetch } = useSession();
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const onInvalid = useCallback(() => {
+    setFile(null);
+    toast.error(t("settings.avatar.invalid"));
+  }, [t]);
+
+  function upload(selected: File, crop: Crop) {
+    startTransition(async () => {
+      const form = new FormData();
+      form.set("avatar", selected);
+      form.set("x", String(crop.x));
+      form.set("y", String(crop.y));
+      form.set("size", String(crop.size));
+      const response = await fetch("/api/avatars", { method: "POST", body: form }).catch(() => null);
+      const result = (await response?.json().catch(() => null)) as { ok: boolean; error?: string } | null;
+      if (!result?.ok) {
+        return void toast.error(result?.error === "TOO_BIG" ? t("settings.avatar.tooBig") : t("settings.avatar.invalid"));
+      }
+      setFile(null);
+      after({ ok: true, message: t("settings.avatar.saved") });
+    });
+  }
 
   function after(result: { ok: boolean; message: string }) {
     if (!result.ok) return void toast.error(result.message);
@@ -183,22 +186,21 @@ export function AvatarForm({ image, name }: { image: string | null; name: string
         aria-label={t("settings.avatar.choose")}
         className="sr-only"
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const selected = event.target.files?.[0];
           event.target.value = "";
-          if (!file) return;
-          startTransition(async () => {
-            let blob: Blob;
-            try {
-              blob = await squareAvatar(file);
-            } catch {
-              return void toast.error(t("settings.avatar.invalid"));
-            }
-            const form = new FormData();
-            form.set("avatar", blob, "avatar");
-            after(await uploadAvatarAction(form));
-          });
+          if (selected) setFile(selected);
         }}
       />
+      {file && (
+        <AvatarCropper
+          key={`${file.name}-${file.size}-${file.lastModified}`}
+          file={file}
+          pending={pending}
+          onCancel={() => setFile(null)}
+          onSave={(crop) => upload(file, crop)}
+          onInvalid={onInvalid}
+        />
+      )}
     </div>
   );
 }

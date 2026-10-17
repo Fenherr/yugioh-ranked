@@ -8,7 +8,7 @@ export type ChartPoint = {
   rating: number;
   delta: number;
   opponent: string | null;
-  result: "WIN" | "LOSS" | "DOUBLE_LOSS" | "CANCELLED" | "DISPUTED" | null;
+  result: "WIN" | "LOSS" | "DOUBLE_LOSS" | "DRAW" | "CANCELLED" | "DISPUTED" | null;
 };
 
 const HEIGHT = 220;

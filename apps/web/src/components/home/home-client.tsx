@@ -8,6 +8,7 @@ import { TierBadge } from "@/components/tier-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
 import { useSession } from "@/lib/auth-client";
+import { useGame } from "@/lib/game";
 import { formatCountdown, useServerClock, useSocket } from "@/lib/realtime";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ function Carousel() {
   const [matches, setMatches] = useState<LiveMatchSummary[]>([]);
   const trackRef = useRef<HTMLUListElement>(null);
   const now = useServerClock(0);
+  const game = useGame();
 
   useEffect(() => {
     if (!connected) return;
@@ -50,7 +52,9 @@ function Carousel() {
     return () => clearInterval(id);
   }, [socket, connected]);
 
-  if (matches.length === 0) return null;
+  // Seulement les matchs du jeu choisi dans l'en-tête.
+  const shown = matches.filter((m) => m.game === game);
+  if (shown.length === 0) return null;
 
   // Défilement d'une carte (largeur visible approximative) vers la gauche ou la droite.
   const scroll = (direction: -1 | 1) => {
@@ -67,7 +71,7 @@ function Carousel() {
         <Link href="/watch" className="text-sm text-primary hover:underline">
           {t("home.live.all")}
         </Link>
-        {matches.length > 1 && (
+        {shown.length > 1 && (
           <div className="ml-auto flex gap-1">
             <Button variant="outline" size="icon-sm" onClick={() => scroll(-1)} aria-label={t("home.live.previous")}>
               <ChevronLeft />
@@ -84,7 +88,7 @@ function Carousel() {
         aria-label={t("home.live.title")}
         className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:thin]"
       >
-        {matches.map((match) => {
+        {shown.map((match) => {
           const left = match.endsAt ? Math.max(0, new Date(match.endsAt).getTime() - now) : null;
           return (
             <li
@@ -99,16 +103,27 @@ function Carousel() {
                 <span className="text-xs text-muted-foreground">{match.ranked ? t("watch.ranked") : t("watch.unranked")}</span>
               </div>
 
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
-                <PlayerName name={match.players[0].username} rating={match.players[0].rating} />
-                <span className="font-mono text-2xl font-bold text-primary tabular-nums">
-                  {match.games[0]}–{match.games[1]}
-                </span>
-                <PlayerName name={match.players[1].username} rating={match.players[1].rating} />
-              </div>
+              {match.format === "MTG_COMMANDER" ? (
+                <ul className="grid grid-cols-2 gap-2 text-sm">
+                  {match.players.map((player, seat) => (
+                    <li key={player.username} className="flex items-baseline justify-between gap-2 rounded-md border px-2 py-1">
+                      <span className="truncate">{player.username}</span>
+                      <span className="font-mono font-semibold text-primary tabular-nums">{match.lives?.[seat]}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
+                  <PlayerName name={match.players[0].username} rating={match.players[0].rating} />
+                  <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+                    {match.games[0]}–{match.games[1]}
+                  </span>
+                  <PlayerName name={match.players[1].username} rating={match.players[1].rating} />
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1.5" title={t("watch.averageTitle")}>
+                <span className={cn("flex items-center gap-1.5", match.format === "MTG_COMMANDER" && "hidden")} title={t("watch.averageTitle")}>
                   <TierBadge tier={tierFor(match.averageRating, PLACEMENT_MATCHES)} />
                   <span aria-label={t("watch.average", { rating: match.averageRating })} className="tabular-nums">
                     {match.averageRating}

@@ -7,7 +7,9 @@ import { useEffect, useState } from "react";
 import { TierBadge } from "@/components/tier-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
+import { useFormat } from "@/lib/game";
 import { formatCountdown, useServerClock, useSocket } from "@/lib/realtime";
+import { formatLabel } from "@/lib/format-label";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 10_000;
@@ -20,6 +22,8 @@ export function WatchList() {
   const [matches, setMatches] = useState<LiveMatchSummary[] | null>(null);
   const [sort, setSort] = useState<Sort>("rating");
   const now = useServerClock(0);
+  // Seulement les matchs du format choisi dans l'en-tête.
+  const format = useFormat();
 
   useEffect(() => {
     if (!connected) return;
@@ -39,20 +43,21 @@ export function WatchList() {
       </div>
     );
   }
-  if (matches.length === 0) {
+  const shown = matches.filter((m) => m.format === format);
+  if (shown.length === 0) {
     return <p className="rounded-xl border p-10 text-center text-sm text-muted-foreground">{t("watch.none")}</p>;
   }
 
   // Temps restant au chrono ; les matchs pas encore commencés passent en dernier dans le tri par temps.
   const remaining = (m: LiveMatchSummary) => (m.endsAt ? Math.max(0, new Date(m.endsAt).getTime() - now) : null);
   const sorted =
-    sort === "rating"
-      ? matches
-      : [...matches].sort((a, b) => (remaining(a) ?? Infinity) - (remaining(b) ?? Infinity));
+    sort === "rating" || format === "MTG_COMMANDER"
+      ? shown
+      : [...shown].sort((a, b) => (remaining(a) ?? Infinity) - (remaining(b) ?? Infinity));
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className={cn("flex flex-wrap items-center gap-2 text-sm", format === "MTG_COMMANDER" && "hidden")}>
         <span className="text-muted-foreground">{t("watch.sortBy")}</span>
         {(
           [
@@ -78,6 +83,7 @@ export function WatchList() {
       <ul className="flex flex-col gap-3" aria-label={t("watch.title")}>
         {sorted.map((match) => {
           const left = remaining(match);
+          if (match.format === "MTG_COMMANDER") return <CommanderRow key={match.id} match={match} />;
           return (
             <li key={match.id} className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
               <div className="flex w-20 flex-col items-center" title={t("watch.averageTitle")}>
@@ -122,5 +128,43 @@ export function WatchList() {
         })}
       </ul>
     </div>
+  );
+}
+
+/** Partie de Commander en direct : joueurs et leurs points de vie, sans cote ni chrono. */
+function CommanderRow({ match }: { match: LiveMatchSummary }) {
+  const t = useT();
+  return (
+    <li className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
+      <div className="flex w-20 flex-col items-center text-center">
+        <Users className="size-5 text-primary" />
+        <span className="text-xs text-muted-foreground">{t("commander.players", { count: match.players.length })}</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 font-medium">
+          {match.players.map((player, seat) => (
+            <span key={player.username}>
+              {player.username}{" "}
+              <span className="font-mono text-primary tabular-nums" aria-label={t("commander.lifeOf", { name: player.username })}>
+                {match.lives?.[seat] ?? "—"}
+              </span>
+            </span>
+          ))}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {formatLabel(t, "MTG_COMMANDER")} · {t(`watch.listStatus.${match.status as "READY_CHECK"}`)}
+        </p>
+      </div>
+      <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("watch.spectatorsTitle")}>
+        <Users className="size-3.5" /> {match.spectators}/{MAX_SPECTATORS}
+      </span>
+      {match.full ? (
+        <span className="text-xs text-muted-foreground">{t("watch.full")}</span>
+      ) : (
+        <Link href={`/watch/${match.id}`} className={cn(buttonVariants({ size: "sm" }))}>
+          <Eye /> {t("watch.watch")}
+        </Link>
+      )}
+    </li>
   );
 }

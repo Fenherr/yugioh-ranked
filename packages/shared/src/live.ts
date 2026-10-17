@@ -27,6 +27,8 @@ export type GameEntry = {
 };
 
 export type LiveState = {
+  /** PV de départ du format (8 000 en Yu-Gi-Oh!, 20 en Magic) ; absent des anciens matchs : 8 000. */
+  startingLp?: number;
   /** Manche en cours (1, 2 ou 3). */
   game: number;
   lp: [number, number];
@@ -48,9 +50,12 @@ export type LiveAction =
 
 export type LiveError = "INVALID_LP" | "NOTHING_TO_UNDO" | "MATCH_DECIDED";
 
-export function initialLiveState(): LiveState {
-  return { game: 1, lp: [STARTING_LP, STARTING_LP], games: [0, 0], history: [], gameLog: [], nextId: 1 };
+export function initialLiveState(startingLp: number = STARTING_LP): LiveState {
+  return { startingLp, game: 1, lp: [startingLp, startingLp], games: [0, 0], history: [], gameLog: [], nextId: 1 };
 }
+
+/** PV de départ d'un état en jeu (8 000 pour les matchs antérieurs aux formats). */
+export const startingLpOf = (state: LiveState) => state.startingLp ?? STARTING_LP;
 
 /** Vainqueur du Bo3 selon le score saisi en jeu (null si personne n'a encore 2 manches). */
 export function liveWinner(state: LiveState): Slot | null {
@@ -153,9 +158,9 @@ export function applyLive(
           ...state,
           games,
           gameLog,
-          // Nouvelle manche à 8000 PV, sauf si le Bo3 est joué.
+          // Nouvelle manche aux PV de départ du format, sauf si le Bo3 est joué.
           game: matchOver ? state.game : state.game + 1,
-          lp: matchOver ? state.lp : [STARTING_LP, STARTING_LP],
+          lp: matchOver ? state.lp : [startingLpOf(state), startingLpOf(state)],
         },
       };
     }

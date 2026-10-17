@@ -2,9 +2,9 @@
 
 import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { TEST_ADMIN, TEST_JUDGE, TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
+import { TEST_ADMIN, TEST_COMMANDER_PLAYERS, TEST_JUDGE, TEST_PLAYERS, TEST_SPECTATOR } from "./fixtures";
 
-type TestPlayer = (typeof TEST_PLAYERS)[number];
+type TestPlayer = (typeof TEST_COMMANDER_PLAYERS)[number];
 
 async function withDb<T>(fn: (db: Client) => Promise<T>) {
   const db = new Client({ connectionString: process.env.DATABASE_URL });
@@ -15,6 +15,10 @@ async function withDb<T>(fn: (db: Client) => Promise<T>) {
     await db.end();
   }
 }
+
+/** Appels aux judges restés ouverts sur des matchs terminés ou annulés directement en base (tests interrompus). */
+const CLOSE_ORPHAN_CALLS = `UPDATE judge_call SET status = 'CLOSED', "closedAt" = now()
+  WHERE status <> 'CLOSED' AND "matchId" IN (SELECT id FROM match WHERE status IN ('COMPLETED', 'CANCELLED'))`;
 
 /** Crée un compte via l'API d'inscription s'il n'existe pas encore (email confirmé directement en base). */
 type TestAccount = TestPlayer | typeof TEST_ADMIN | typeof TEST_JUDGE | typeof TEST_SPECTATOR;
@@ -45,21 +49,27 @@ export async function resetTestPlayers(baseURL?: string) {
        WHERE status NOT IN ('COMPLETED', 'CANCELLED') AND ("player1Id" = ANY($1) OR "player2Id" = ANY($1))`,
       [ids],
     );
+    await db.query(CLOSE_ORPHAN_CALLS);
     await db.query(
-      `UPDATE "user" SET rating = 1500, "ratingDeviation" = 350, "queueBanUntil" = NULL, "emailVerified" = true,
+      `UPDATE "user" SET "queueBanUntil" = NULL, "emailVerified" = true,
               banned = false, "banReason" = NULL, "banExpires" = NULL, "allowSpectators" = true,
               "profilePrivate" = false, "equalCameraSize" = false
        WHERE id = ANY($1)`,
       [ids],
     );
+    // Cotes remises à 1500 dans tous les formats (appariement immédiat), statistiques conservées.
+    await db.query(`UPDATE player_rating SET rating = 1500, "ratingDeviation" = 350 WHERE "userId" = ANY($1)`, [ids]);
   });
 }
 
 /** Cote actuelle d'un compte de test. */
-export async function ratingOf(player: TestPlayer) {
+export async function ratingOf(player: TestPlayer, format = "YGO_STANDARD") {
   return withDb(async (db) => {
-    const { rows } = await db.query<{ rating: number }>(`SELECT rating FROM "user" WHERE email = $1`, [player.email]);
-    return rows[0].rating;
+    const { rows } = await db.query<{ rating: number }>(
+      `SELECT r.rating FROM player_rating r JOIN "user" u ON u.id = r."userId" WHERE u.email = $1 AND r.format = $2::"MatchFormat"`,
+      [player.email, format],
+    );
+    return rows[0]?.rating ?? 1500;
   });
 }
 
@@ -72,7 +82,7 @@ export async function ensureTestAdmin(baseURL: string) {
 /** Navigateur isolé, connecté avec le compte judge de test (rôle « judge »). */
 export async function judgePage(browser: Browser, baseURL: string) {
   await ensureAccount(baseURL, TEST_JUDGE);
-  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge' WHERE email = $1`, [TEST_JUDGE.email]));
+  await withDb((db) => db.query(`UPDATE "user" SET role = 'judge', "judgeGames" = '{}' WHERE email = $1`, [TEST_JUDGE.email]));
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   return { page: await signedInPage(context, TEST_JUDGE, baseURL), close: () => context.close() };
 }
@@ -116,6 +126,61 @@ async function signedInPage(context: BrowserContext, player: TestAccount, baseUR
 
 export type Duelists = { p1: Page; p2: Page; close: () => Promise<void> };
 
+export type CommanderPod = { pages: Page[]; close: () => Promise<void> };
+
+/**
+ * Partie de Commander à `size` joueurs (testeur1 à testeur4) : matchs en cours annulés, jeu « Magic » choisi
+ * (cookie), puis chacun entre dans la file à `size` joueurs. Les pages sont rangées dans l'ordre des comptes.
+ */
+export async function commanderPod(browser: Browser, baseURL: string, size: 2 | 3 | 4): Promise<CommanderPod> {
+  const accounts = TEST_COMMANDER_PLAYERS.slice(0, size);
+  for (const account of accounts) await ensureAccount(baseURL, account);
+  await withDb(async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM "user" WHERE email = ANY($1)`, [accounts.map((a) => a.email)]);
+    const ids = rows.map((r) => r.id);
+    await db.query(
+      `UPDATE match SET status = 'CANCELLED', "cancelReason" = 'ADMIN', "finishedAt" = now()
+       WHERE status NOT IN ('COMPLETED', 'CANCELLED') AND id IN (SELECT "matchId" FROM match_seat WHERE "userId" = ANY($1))`,
+      [ids],
+    );
+    await db.query(CLOSE_ORPHAN_CALLS);
+    await db.query(
+      `UPDATE "user" SET "queueBanUntil" = NULL, banned = false, "allowSpectators" = true, "equalCameraSize" = false WHERE id = ANY($1)`,
+      [ids],
+    );
+  });
+  const host = new URL(baseURL).hostname;
+  const contexts = await Promise.all(accounts.map(() => browser.newContext({ baseURL, ignoreHTTPSErrors: true })));
+  for (const context of contexts) {
+    await context.addCookies([
+      { name: "game", value: "MAGIC", domain: host, path: "/" },
+      { name: "format", value: "MTG_COMMANDER", domain: host, path: "/" },
+    ]);
+  }
+  const pages: Page[] = [];
+  for (const [i, account] of accounts.entries()) pages.push(await signedInPage(contexts[i], account, baseURL));
+  for (const page of pages) {
+    await page.goto("/play");
+    await page.getByRole("button", { name: `${size} joueurs`, exact: true }).click();
+  }
+  await Promise.all(pages.map((page) => page.waitForURL(/\/match\//)));
+  expect(new Set(pages.map((p) => p.url())).size).toBe(1);
+  return { pages, close: async () => void (await Promise.all(contexts.map((c) => c.close()))) };
+}
+
+/** Tous les joueurs se déclarent prêts : la partie commence. */
+export async function readyAll({ pages }: CommanderPod) {
+  for (const page of pages) await page.getByRole("button", { name: "Je suis prêt" }).click();
+  for (const page of pages) await expect(page.getByRole("heading", { name: "Partie en cours" })).toBeVisible();
+}
+
+/** Nombre de vidéos en lecture dans la page (salle d'un joueur : adversaires + sa propre caméra). */
+export async function playingVideos(page: Page) {
+  return page.locator("video").evaluateAll((videos) =>
+    videos.filter((v) => (v as HTMLVideoElement).videoWidth > 0 && !(v as HTMLVideoElement).paused).length,
+  );
+}
+
 /** Navigateur isolé, connecté avec l'un des deux comptes joueurs de test. */
 export async function playerPage(browser: Browser, baseURL: string, index: 0 | 1) {
   await ensureAccount(baseURL, TEST_PLAYERS[index]);
@@ -146,36 +211,37 @@ export async function makeFriends(a: TestAccount, b: TestAccount) {
   });
 }
 
-type LadderSnapshot = { season: number; users: string };
+type LadderSnapshot = { season: number; ratings: string };
 
 /**
- * Sauvegarde le classement (cotes, statistiques, saison en cours) avant un test de fin de saison,
+ * Sauvegarde le classement de Yu-Gi-Oh! Standard (cotes, saison en cours) avant un test de fin de saison,
  * pour remettre la base de développement en l'état ensuite. Les litiges ouverts sont annulés
  * (ils empêcheraient de terminer la saison).
  */
 export async function snapshotLadder(): Promise<LadderSnapshot> {
   return withDb(async (db) => {
     await db.query(`UPDATE match SET status = 'CANCELLED', "cancelReason" = 'ADMIN', "finishedAt" = now() WHERE status = 'DISPUTED'`);
-    const season = await db.query<{ number: number }>(`SELECT max(number) AS number FROM season`);
-    const users = await db.query<{ json: string }>(
-      `SELECT json_agg(json_build_object('id', id, 'rating', rating, 'rd', "ratingDeviation", 'vol', volatility,
-         'played', "matchesPlayed", 'wins', wins, 'losses', losses, 'last', "lastMatchAt"))::text AS json FROM "user"`,
+    const season = await db.query<{ number: number }>(`SELECT max(number) AS number FROM season WHERE format = 'YGO_STANDARD'`);
+    const ratings = await db.query<{ json: string }>(
+      `SELECT coalesce(json_agg(r), '[]')::text AS json FROM player_rating r WHERE format = 'YGO_STANDARD'`,
     );
-    return { season: season.rows[0].number, users: users.rows[0].json };
+    return { season: season.rows[0].number, ratings: ratings.rows[0].json };
   });
 }
 
 export async function restoreLadder(snapshot: LadderSnapshot) {
   await withDb(async (db) => {
-    await db.query(`DELETE FROM season WHERE number > $1`, [snapshot.season]);
-    await db.query(`DELETE FROM season_standing WHERE "seasonNumber" = $1`, [snapshot.season]);
-    await db.query(`UPDATE season SET "endedAt" = NULL WHERE number = $1`, [snapshot.season]);
+    await db.query(`DELETE FROM season WHERE format = 'YGO_STANDARD' AND number > $1`, [snapshot.season]);
+    await db.query(`DELETE FROM season_standing WHERE format = 'YGO_STANDARD' AND "seasonNumber" = $1`, [snapshot.season]);
+    await db.query(`UPDATE season SET "endedAt" = NULL WHERE format = 'YGO_STANDARD' AND number = $1`, [snapshot.season]);
+    await db.query(`DELETE FROM player_rating WHERE format = 'YGO_STANDARD'`);
     await db.query(
-      `UPDATE "user" u SET rating = s.rating, "ratingDeviation" = s.rd, volatility = s.vol, "matchesPlayed" = s.played,
-         wins = s.wins, losses = s.losses, "lastMatchAt" = s.last
-       FROM json_to_recordset($1::json) AS s(id text, rating float8, rd float8, vol float8, played int, wins int, losses int, last timestamp)
-       WHERE u.id = s.id`,
-      [snapshot.users],
+      `INSERT INTO player_rating ("userId", format, rating, "ratingDeviation", volatility, "matchesPlayed", wins, losses, "lastMatchAt")
+       SELECT s."userId", 'YGO_STANDARD', s.rating, s."ratingDeviation", s.volatility, s."matchesPlayed", s.wins, s.losses, s."lastMatchAt"
+       FROM json_to_recordset($1::json) AS s("userId" text, rating float8, "ratingDeviation" float8, volatility float8,
+         "matchesPlayed" int, wins int, losses int, "lastMatchAt" timestamp)
+       WHERE EXISTS (SELECT 1 FROM "user" u WHERE u.id = s."userId")`,
+      [snapshot.ratings],
     );
   });
 }
@@ -201,13 +267,27 @@ export async function removeForbiddenWord(word: string) {
 }
 
 /** Connecte les deux comptes de test dans deux navigateurs isolés et les fait apparier par le matchmaking. */
-export async function matchDuelists(browser: Browser, baseURL: string, { ranked = true } = {}): Promise<Duelists> {
+/** `format` : format 1 contre 1 choisi dans l'en-tête (cookies), Yu-Gi-Oh! Standard par défaut. */
+export async function matchDuelists(
+  browser: Browser,
+  baseURL: string,
+  { ranked = true, format }: { ranked?: boolean; format?: { game: "YUGIOH" | "MAGIC"; id: string } } = {},
+): Promise<Duelists> {
   await resetTestPlayers(baseURL);
   // ignoreHTTPSErrors : certificat local de Caddy lors du test de la pile de production sur « localhost ».
   const contexts = await Promise.all([
     browser.newContext({ baseURL, ignoreHTTPSErrors: true }),
     browser.newContext({ baseURL, ignoreHTTPSErrors: true }),
   ]);
+  if (format) {
+    const domain = new URL(baseURL).hostname;
+    for (const context of contexts) {
+      await context.addCookies([
+        { name: "game", value: format.game, domain, path: "/" },
+        { name: "format", value: format.id, domain, path: "/" },
+      ]);
+    }
+  }
   const p1 = await signedInPage(contexts[0], TEST_PLAYERS[0], baseURL);
   const p2 = await signedInPage(contexts[1], TEST_PLAYERS[1], baseURL);
 

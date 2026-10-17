@@ -1,5 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+
+/** Format abrégé dans la colonne des cotes (une cote par format joué). */
+const FORMAT_SHORT: Record<string, string> = {
+  YGO_STANDARD: "YGO",
+  YGO_GENESYS: "Genesys",
+  YGO_EDISON: "Edison",
+  MTG_STANDARD: "MTG Std",
+  MTG_PAUPER: "Pauper",
+  MTG_COMMANDER: "Commander",
+};
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,7 +65,7 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                     Email
                   </th>
                   <th scope="col" className="py-2 pr-3 text-right">
-                    Cote
+                    Cotes
                   </th>
                   <th scope="col" className="py-2 pr-3">
                     Statut
@@ -87,9 +97,14 @@ async function Players({ searchParams }: { searchParams: Props["searchParams"] }
                         {player.role === "judge" && <span className="ml-2 text-xs text-primary">judge</span>}
                       </td>
                       <td className="py-2 pr-3 text-muted-foreground max-md:hidden">{player.email}</td>
-                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                        {Math.round(player.rating)}
-                        <span className="ml-1 text-xs text-muted-foreground">({player.matchesPlayed})</span>
+                      <td className="py-2 pr-3 text-right font-mono text-xs tabular-nums">
+                        {player.ratings.length === 0 && <span className="text-muted-foreground">—</span>}
+                        {player.ratings.map((r) => (
+                          <span key={r.format} className="block whitespace-nowrap" title={r.format}>
+                            <span className="text-muted-foreground">{FORMAT_SHORT[r.format]}</span> {Math.round(r.rating)}
+                            <span className="ml-1 text-muted-foreground">({r.matchesPlayed})</span>
+                          </span>
+                        ))}
                       </td>
                       <td className="py-2 pr-3 text-xs">
                         {suspended ? (

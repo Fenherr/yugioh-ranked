@@ -8,6 +8,13 @@ import { declareVictory, matchDuelists, ratingOf, readyBoth, shownRatingDelta } 
 // Marge pour le déclenchement des minuteurs côté serveur.
 const after = (ms: number) => ({ timeout: ms + 10_000 });
 
+// L'instance de test démarre à froid : compiler d'abord les pages utilisées, sinon la salle de match peut mettre
+// plus longtemps à s'afficher que le temps de préparation raccourci et le match s'annule avant le test.
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(240_000);
+  for (const path of ["/", "/play", "/match/prechauffage", "/profile/testeur1"]) await request.get(path, { timeout: 180_000 });
+});
+
 test("ready check manqué : match annulé, aucune cote modifiée", async ({ browser, baseURL }) => {
   const duel = await matchDuelists(browser, baseURL!);
   const { p1, p2 } = duel;

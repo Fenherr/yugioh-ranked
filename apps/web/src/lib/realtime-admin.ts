@@ -24,6 +24,13 @@ export type Resolution = "P1_WIN" | "P2_WIN" | "DOUBLE_LOSS" | "CANCEL";
 export const resolveMatch = (matchId: string, resolution: Resolution, adminId: string) =>
   callInternal(`/internal/matches/${encodeURIComponent(matchId)}/resolve`, { resolution, adminId });
 
+/** Commander : litige tranché (vainqueur, `null` = partie nulle, ou annulation). */
+export const resolveCommanderMatch = (matchId: string, decision: { winnerId: string | null } | "CANCEL", adminId: string) =>
+  callInternal(
+    `/internal/matches/${encodeURIComponent(matchId)}/resolve-commander`,
+    decision === "CANCEL" ? { cancel: true, adminId } : { winnerId: decision.winnerId, adminId },
+  );
+
 export const cancelMatch = (matchId: string, adminId: string) =>
   callInternal(`/internal/matches/${encodeURIComponent(matchId)}/cancel`, { adminId });
 

@@ -1,7 +1,17 @@
 import { type Prisma, prisma } from "@ygo/db";
 import {
   type ActionError,
+  type AnyMatch,
+  applyCommanderLive,
   applyLive,
+  type CommanderAction,
+  type CommanderCommand,
+  type CommanderLiveAction,
+  commanderSurvivor,
+  commanderTransition,
+  type DuelFormatId,
+  FORMATS,
+  initialCommanderLive,
   inflateForInactivity,
   initialLiveState,
   type LiveAction,
@@ -11,7 +21,6 @@ import {
   type MatchAction,
   type MatchOutcome,
   type MatchState,
-  type PublicMatch,
   QUEUE_COOLDOWN_MS,
   rateMatch,
   READY_FAILS_LIMIT,
@@ -21,48 +30,40 @@ import {
   type Timings,
   transition,
 } from "@ygo/shared";
+import { ratingIn } from "./ratings.ts";
+import { matchInclude, type MatchRow, publicJudgeCall, publicPlayer, readCommanderLive, toCommanderPublic, toCommanderState } from "./commander.ts";
 
 const MAX_ATTEMPTS = 5;
 
-export type ActionResult = { ok: true; match: PublicMatch } | { ok: false; error: ActionError };
+export type ActionResult = { ok: true; match: AnyMatch } | { ok: false; error: ActionError };
 
 export type MatchServiceDeps = {
   timings: Timings;
   scheduleTimer: (matchId: string, kind: TimerKind, at: Date) => Promise<void>;
   /** Diffuse le nouvel état aux joueurs présents dans la salle. */
-  broadcast: (match: PublicMatch) => void;
+  broadcast: (match: AnyMatch) => void;
   /** Prévient un joueur qu'il n'a plus (ou a de nouveau) un match actif. */
   notifyActiveMatch: (userId: string, matchId: string | null) => void;
 };
-
-const matchInclude = {
-  player1: { select: { id: true, username: true, displayUsername: true, image: true, rating: true } },
-  player2: { select: { id: true, username: true, displayUsername: true, image: true, rating: true } },
-  ratingChanges: { select: { userId: true, ratingBefore: true, ratingAfter: true } },
-  judgeCalls: {
-    where: { status: { in: ["OPEN", "TAKEN"] } },
-    orderBy: { createdAt: "desc" },
-    take: 1,
-    select: { id: true, status: true, judgeId: true, judge: { select: { username: true, displayUsername: true } } },
-  },
-} satisfies Prisma.MatchInclude;
-
-type MatchRow = Prisma.MatchGetPayload<{ include: typeof matchInclude }>;
 
 const ACTIVE_STATUSES = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION", "DISPUTED"] as const;
 
 export class MatchService {
   constructor(private readonly deps: MatchServiceDeps) {}
 
-  /** Crée un match entre deux joueurs et lance le ready check de 2 min. */
-  async create(player1Id: string, player2Id: string, ranked = true): Promise<PublicMatch> {
+  /** Crée un duel (Bo3) entre deux joueurs dans un format 1 contre 1 et lance le ready check. */
+  async create(player1Id: string, player2Id: string, ranked = true, format: DuelFormatId = "YGO_STANDARD"): Promise<AnyMatch> {
     const readyDeadline = new Date(Date.now() + this.deps.timings.readyCheck);
     const row = await prisma.match.create({
       data: {
         player1Id,
         player2Id,
-        ranked,
+        ranked: ranked && FORMATS[format].ranked,
+        game: FORMATS[format].game,
+        format,
+        live: initialLiveState(FORMATS[format].startingLp) as unknown as Prisma.InputJsonValue,
         readyDeadline,
+        seats: { create: [{ seat: 0, userId: player1Id }, { seat: 1, userId: player2Id }] },
         events: { create: { type: "CREATED" } },
       },
       include: matchInclude,
@@ -71,21 +72,44 @@ export class MatchService {
     return toPublic(row, this.deps.timings.match);
   }
 
-  async get(matchId: string): Promise<PublicMatch | null> {
+  /**
+   * Crée une partie de Commander (2 à 4 joueurs, jamais classée) et lance le ready check.
+   * Les deux premiers sièges sont aussi enregistrés comme player1 / player2 (colonnes obligatoires).
+   */
+  async createCommander(userIds: string[]): Promise<AnyMatch> {
+    const readyDeadline = new Date(Date.now() + this.deps.timings.readyCheck);
+    const row = await prisma.match.create({
+      data: {
+        game: "MAGIC",
+        format: "MTG_COMMANDER",
+        playerCount: userIds.length,
+        player1Id: userIds[0],
+        player2Id: userIds[1],
+        ranked: false,
+        readyDeadline,
+        live: initialCommanderLive(userIds.length) as unknown as Prisma.InputJsonValue,
+        seats: { create: userIds.map((userId, seat) => ({ seat, userId })) },
+        events: { create: { type: "CREATED", payload: { format: "MTG_COMMANDER", players: userIds.length } } },
+      },
+      include: matchInclude,
+    });
+    await this.deps.scheduleTimer(row.id, "READY_TIMEOUT", readyDeadline);
+    return toPublic(row, this.deps.timings.match);
+  }
+
+  async get(matchId: string): Promise<AnyMatch | null> {
     const row = await prisma.match.findUnique({ where: { id: matchId }, include: matchInclude });
     return row ? toPublic(row, this.deps.timings.match) : null;
   }
 
   async isPlayer(matchId: string, userId: string) {
-    const count = await prisma.match.count({
-      where: { id: matchId, OR: [{ player1Id: userId }, { player2Id: userId }] },
-    });
+    const count = await prisma.matchSeat.count({ where: { matchId, userId } });
     return count > 0;
   }
 
   async findActiveMatchId(userId: string): Promise<string | null> {
     const match = await prisma.match.findFirst({
-      where: { status: { in: [...ACTIVE_STATUSES] }, OR: [{ player1Id: userId }, { player2Id: userId }] },
+      where: { status: { in: [...ACTIVE_STATUSES] }, seats: { some: { userId } } },
       select: { id: true },
       orderBy: { createdAt: "desc" },
     });
@@ -100,6 +124,12 @@ export class MatchService {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const row = await prisma.match.findUnique({ where: { id: matchId }, include: matchInclude });
       if (!row) return { ok: false, error: "NOT_FOUND" };
+      if (row.format === "MTG_COMMANDER") {
+        // Actions communes aux deux jeux (prêt, confirmation, minuteurs, annulation admin) : même nom, même forme.
+        const shared = ["READY", "CONFIRM", "DISPUTE", "READY_TIMEOUT", "CONFIRMATION_TIMEOUT", "ADMIN_CANCEL"];
+        if (!shared.includes(action.type)) return { ok: false, error: "WRONG_STATUS" };
+        return this.applyCommander(matchId, action as CommanderAction, actorId);
+      }
 
       const now = new Date();
       const result = transition(toState(row), action, now, this.deps.timings);
@@ -139,6 +169,120 @@ export class MatchService {
     return { ok: false, error: "CONFLICT" };
   }
 
+  /** Transition d'une partie de Commander : même principe que `apply` (verrou optimiste, journal, minuteurs). */
+  async applyCommander(matchId: string, action: CommanderAction, actorId?: string): Promise<ActionResult> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const row = await prisma.match.findUnique({ where: { id: matchId }, include: matchInclude });
+      if (!row) return { ok: false, error: "NOT_FOUND" };
+      if (row.format !== "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
+
+      const now = new Date();
+      const result = commanderTransition(toCommanderState(row), action, now, this.deps.timings);
+      if (!result.ok) return result;
+      const { readyUserId, ...patch } = result.patch;
+
+      const committed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.match.updateMany({
+          where: { id: matchId, version: row.version },
+          data: { ...patch, version: { increment: 1 } },
+        });
+        if (count === 0) return false;
+        if (readyUserId) await tx.matchSeat.update({ where: { matchId_userId: { matchId, userId: readyUserId } }, data: { ready: true } });
+        await tx.matchEvent.create({
+          data: {
+            matchId,
+            userId: "userId" in action ? action.userId : (actorId ?? null),
+            type: action.type,
+            payload: commanderPayload(action),
+          },
+        });
+        return true;
+      });
+      if (!committed) continue;
+
+      if (result.timer) await this.deps.scheduleTimer(matchId, result.timer.kind, result.timer.at);
+      const match = (await this.get(matchId))!;
+      this.deps.broadcast(match);
+      if (isFinal(match.status)) {
+        for (const player of match.players) this.deps.notifyActiveMatch(player.id, null);
+        if (match.cancelReason === "READY_TIMEOUT") await this.applyReadyCooldowns(row, now);
+      }
+      return { ok: true, match };
+    }
+    return { ok: false, error: "CONFLICT" };
+  }
+
+  /**
+   * Commander : un joueur modifie ses propres compteurs (ou abandonne). Si son abandon ne laisse
+   * plus qu'un joueur en jeu, la partie se termine sur la victoire de ce dernier.
+   */
+  async applyCommanderLive(matchId: string, userId: string, command: CommanderCommand): Promise<ActionResult> {
+    const result = await this.updateCommanderLive(matchId, userId, ["IN_PROGRESS"], `COMMANDER_${command.type}`, command, (row) => {
+      const seat = row.seats.find((s) => s.userId === userId);
+      return seat ? ({ ...command, seat: seat.seat } as CommanderLiveAction) : "NOT_A_PLAYER";
+    });
+    if (!result.ok || command.type !== "CONCEDE" || result.match.format !== "MTG_COMMANDER") return result;
+    const survivor = commanderSurvivor(result.match.live);
+    if (survivor === null) return result;
+    const conceded = result.match.live.seats.filter((s) => s.conceded).length;
+    // Victoire automatique seulement si tous les autres ont abandonné (un compteur à 0 peut encore être corrigé).
+    if (conceded !== result.match.playerCount - 1) return result;
+    return this.applyCommander(matchId, { type: "LAST_STANDING", winnerId: result.match.players[survivor].id }, userId);
+  }
+
+  /** Commander : correction des compteurs d'un joueur par un judge (droits vérifiés par l'appelant). */
+  async applyCommanderJudgeLive(matchId: string, judgeId: string, action: CommanderLiveAction): Promise<ActionResult> {
+    return this.updateCommanderLive(matchId, judgeId, ["IN_PROGRESS", "AWAITING_CONFIRMATION"], `JUDGE_${action.type}`, action, () => action);
+  }
+
+  private async updateCommanderLive(
+    matchId: string,
+    actorId: string,
+    statuses: MatchState["status"][],
+    eventType: string,
+    eventPayload: object,
+    buildAction: (row: { seats: { seat: number; userId: string }[] }) => CommanderLiveAction | ActionError,
+  ): Promise<ActionResult> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const row = await prisma.match.findUnique({
+        where: { id: matchId },
+        select: { format: true, status: true, playerCount: true, live: true, liveVersion: true, seats: { select: { seat: true, userId: true } } },
+      });
+      if (!row) return { ok: false, error: "NOT_FOUND" };
+      if (row.format !== "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
+      const action = buildAction(row);
+      if (typeof action === "string") return { ok: false, error: action };
+      if (!statuses.includes(row.status)) return { ok: false, error: "WRONG_STATUS" };
+
+      const result = applyCommanderLive(readCommanderLive(row), action, new Date());
+      if (!result.ok) return result;
+
+      const committed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.match.updateMany({
+          where: { id: matchId, liveVersion: row.liveVersion, status: row.status },
+          data: { live: result.live as unknown as Prisma.InputJsonValue, liveVersion: { increment: 1 } },
+        });
+        if (count === 0) return false;
+        const seat = result.live.seats[action.seat];
+        await tx.matchEvent.create({
+          data: {
+            matchId,
+            userId: actorId,
+            type: eventType,
+            payload: { command: eventPayload, seat: action.seat, life: seat.life, poison: seat.poison, commanderDamage: seat.commanderDamage } as Prisma.InputJsonValue,
+          },
+        });
+        return true;
+      });
+      if (!committed) continue;
+
+      const match = (await this.get(matchId))!;
+      this.deps.broadcast(match);
+      return { ok: true, match };
+    }
+    return { ok: false, error: "CONFLICT" };
+  }
+
   /**
    * Action d'un joueur sur ses PV / manches. Possible uniquement pendant le duel.
    */
@@ -169,9 +313,10 @@ export class MatchService {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const row = await prisma.match.findUnique({
         where: { id: matchId },
-        select: { status: true, player1Id: true, player2Id: true, live: true, liveVersion: true },
+        select: { format: true, status: true, player1Id: true, player2Id: true, live: true, liveVersion: true },
       });
       if (!row) return { ok: false, error: "NOT_FOUND" };
+      if (row.format === "MTG_COMMANDER") return { ok: false, error: "WRONG_STATUS" };
       const action = buildAction(row);
       if (typeof action === "string") return { ok: false, error: action };
       if (!statuses.includes(row.status)) return { ok: false, error: "WRONG_STATUS" };
@@ -206,10 +351,10 @@ export class MatchService {
 
   /** Anti-abus : trop de ready checks ratés en une heure → file d'attente bloquée quelques minutes. */
   private async applyReadyCooldowns(row: MatchRow, now: Date) {
-    const absentees = [
-      !row.player1Ready && row.player1Id,
-      !row.player2Ready && row.player2Id,
-    ].filter((id): id is string => Boolean(id));
+    const absentees =
+      row.format === "MTG_COMMANDER"
+        ? row.seats.filter((s) => !s.ready).map((s) => s.user.id)
+        : [!row.player1Ready && row.player1Id, !row.player2Ready && row.player2Id].filter((id): id is string => Boolean(id));
 
     for (const userId of absentees) {
       const fails = await prisma.match.count({
@@ -217,8 +362,9 @@ export class MatchService {
           cancelReason: "READY_TIMEOUT",
           createdAt: { gte: new Date(now.getTime() - READY_FAILS_WINDOW_MS) },
           OR: [
-            { player1Id: userId, player1Ready: false },
-            { player2Id: userId, player2Ready: false },
+            { format: { not: "MTG_COMMANDER" }, player1Id: userId, player1Ready: false },
+            { format: { not: "MTG_COMMANDER" }, player2Id: userId, player2Ready: false },
+            { format: "MTG_COMMANDER", seats: { some: { userId, ready: false } } },
           ],
         },
       });
@@ -253,11 +399,12 @@ export class MatchService {
   }
 }
 
+/** Met à jour les cotes du format du match (Glicko-2) et enregistre les variations. */
 async function applyRatings(tx: Prisma.TransactionClient, row: MatchRow, outcome: MatchOutcome, now: Date) {
-  const select = { id: true, rating: true, ratingDeviation: true, volatility: true, lastMatchAt: true } as const;
+  const format = row.format;
   // Requêtes séquentielles : une transaction n'a qu'une connexion (pas de requêtes parallèles dessus).
-  const p1 = await tx.user.findUniqueOrThrow({ where: { id: row.player1Id }, select });
-  const p2 = await tx.user.findUniqueOrThrow({ where: { id: row.player2Id }, select });
+  const p1 = { id: row.player1Id, ...(await ratingIn(tx, row.player1Id, format)) };
+  const p2 = { id: row.player2Id, ...(await ratingIn(tx, row.player2Id, format)) };
   const before = [p1, p2].map((p) =>
     inflateForInactivity({ rating: p.rating, deviation: p.ratingDeviation, volatility: p.volatility }, p.lastMatchAt, now),
   );
@@ -265,17 +412,16 @@ async function applyRatings(tx: Prisma.TransactionClient, row: MatchRow, outcome
   const won = [outcome === "P1_WIN", outcome === "P2_WIN"];
 
   for (const [i, player] of [p1, p2].entries()) {
-    await tx.user.update({
-      where: { id: player.id },
-      data: {
-        rating: after[i].rating,
-        ratingDeviation: after[i].deviation,
-        volatility: after[i].volatility,
-        matchesPlayed: { increment: 1 },
-        wins: { increment: won[i] ? 1 : 0 },
-        losses: { increment: won[i] ? 0 : 1 },
-        lastMatchAt: now,
-      },
+    const updated = {
+      rating: after[i].rating,
+      ratingDeviation: after[i].deviation,
+      volatility: after[i].volatility,
+      lastMatchAt: now,
+    };
+    await tx.playerRating.upsert({
+      where: { userId_format: { userId: player.id, format } },
+      create: { userId: player.id, format, ...updated, matchesPlayed: 1, wins: won[i] ? 1 : 0, losses: won[i] ? 0 : 1 },
+      update: { ...updated, matchesPlayed: { increment: 1 }, wins: { increment: won[i] ? 1 : 0 }, losses: { increment: won[i] ? 0 : 1 } },
     });
     await tx.ratingChange.create({
       data: {
@@ -294,6 +440,12 @@ function actionPayload(action: MatchAction): Prisma.InputJsonValue | undefined {
   if (action.type === "DECLARE") {
     return { claim: action.claim, score: action.claim === "WIN" ? action.score : null, diceWinnerId: action.diceWinnerId };
   }
+  if (action.type === "ADMIN_RESOLVE") return { resolution: action.resolution };
+  return undefined;
+}
+
+function commanderPayload(action: CommanderAction): Prisma.InputJsonValue | undefined {
+  if (action.type === "DECLARE" || action.type === "LAST_STANDING" || action.type === "JUDGE_DECISION") return { winnerId: action.winnerId };
   if (action.type === "ADMIN_RESOLVE") return { resolution: action.resolution };
   return undefined;
 }
@@ -325,16 +477,12 @@ function toState(row: MatchRow): MatchState {
   };
 }
 
-function toPublic(row: MatchRow, matchDurationMs: number): PublicMatch {
-  const call = row.judgeCalls[0];
-  const player = (p: MatchRow["player1"], ready: boolean) => ({
-    id: p.id,
-    username: p.displayUsername ?? p.username ?? "?",
-    image: p.image,
-    rating: Math.round(p.rating),
-    ready,
-  });
+function toPublic(row: MatchRow, matchDurationMs: number): AnyMatch {
+  if (row.format === "MTG_COMMANDER") return toCommanderPublic(row);
+  const player = (user: MatchRow["player1"], ready: boolean) => publicPlayer(user, ready, row.format);
   return {
+    game: row.game,
+    format: row.format,
     id: row.id,
     status: row.status,
     ranked: row.ranked,
@@ -362,14 +510,7 @@ function toPublic(row: MatchRow, matchDurationMs: number): PublicMatch {
       after: Math.round(c.ratingAfter),
     })),
     live: readLive(row.live),
-    judgeCall: call
-      ? {
-          id: call.id,
-          status: call.status as "OPEN" | "TAKEN",
-          judgeId: call.judgeId,
-          judgeName: call.judge ? (call.judge.displayUsername ?? call.judge.username) : null,
-        }
-      : null,
+    judgeCall: publicJudgeCall(row),
     extensionMs:
       row.startedAt && row.endsAt ? Math.max(0, row.endsAt.getTime() - row.startedAt.getTime() - matchDurationMs) : 0,
     serverNow: new Date().toISOString(),

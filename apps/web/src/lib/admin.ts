@@ -1,21 +1,27 @@
 import "server-only";
 import { prisma } from "@ygo/db";
-import type { LiveState } from "@ygo/shared";
+import type { CommanderLive, LiveState } from "@ygo/shared";
 import { connection } from "next/server";
 
 const ACTIVE = ["READY_CHECK", "IN_PROGRESS", "RESULT_ENTRY", "AWAITING_CONFIRMATION"] as const;
 
-const playerSelect = { select: { id: true, username: true, displayUsername: true, rating: true } } as const;
+const playerSelect = { select: { id: true, username: true, displayUsername: true } } as const;
 
-export type AdminPlayer = { id: string; username: string | null; displayUsername: string | null; rating: number };
+export type AdminPlayer = { id: string; username: string | null; displayUsername: string | null };
 
 export const playerName = (p: AdminPlayer) => p.displayUsername ?? p.username ?? "?";
+
+const seatsInclude = { orderBy: { seat: "asc" }, select: { seat: true, user: playerSelect } } as const;
+
+/** « A vs B » (Yu-Gi-Oh!) ou « A · B · C » (Commander), dans l'ordre des sièges. */
+export const matchPlayersLabel = (match: { format: string; seats: { user: AdminPlayer }[] }) =>
+  match.seats.map((s) => playerName(s.user)).join(match.format === "MTG_COMMANDER" ? " · " : " vs ");
 
 export async function getAdminOverview() {
   await connection();
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const matchInclude = { player1: playerSelect, player2: playerSelect } as const;
+  const matchInclude = { player1: playerSelect, player2: playerSelect, seats: seatsInclude } as const;
 
   const [disputes, active, players, matchesToday] = await Promise.all([
     prisma.match.findMany({ where: { status: "DISPUTED" }, include: matchInclude, orderBy: { updatedAt: "asc" } }),
@@ -35,6 +41,7 @@ export async function getMatchForAdmin(id: string) {
     include: {
       player1: playerSelect,
       player2: playerSelect,
+      seats: seatsInclude,
       events: { orderBy: { createdAt: "asc" } },
       chatMessages: {
         orderBy: { createdAt: "asc" },
@@ -53,7 +60,8 @@ export async function getMatchForAdmin(id: string) {
   });
   return {
     ...match,
-    live: (match.live as LiveState | null) ?? null,
+    live: match.format !== "MTG_COMMANDER" ? ((match.live as LiveState | null) ?? null) : null,
+    commanderLive: match.format === "MTG_COMMANDER" ? ((match.live as CommanderLive | null) ?? null) : null,
     authors: Object.fromEntries(authors.map((a) => [a.id, { name: a.displayUsername ?? a.username ?? "?", admin: a.role === "admin" }])),
   };
 }
@@ -82,8 +90,7 @@ export async function searchPlayers(query: string) {
       banned: true,
       banReason: true,
       banExpires: true,
-      rating: true,
-      matchesPlayed: true,
+      ratings: { orderBy: { matchesPlayed: "desc" }, select: { format: true, rating: true, matchesPlayed: true } },
       image: true,
       createdAt: true,
     },
@@ -98,7 +105,7 @@ export const isSuspended = (u: { banned: boolean | null; banExpires: Date | null
 
 export async function activeMatchIdsOf(userId: string) {
   const matches = await prisma.match.findMany({
-    where: { status: { in: [...ACTIVE, "DISPUTED"] }, OR: [{ player1Id: userId }, { player2Id: userId }] },
+    where: { status: { in: [...ACTIVE, "DISPUTED"] }, seats: { some: { userId } } },
     select: { id: true },
   });
   return matches.map((m) => m.id);

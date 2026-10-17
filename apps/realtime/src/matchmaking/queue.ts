@@ -1,6 +1,17 @@
 import { prisma } from "@ygo/db";
-import { type ActionError, findPairs, QUEUE_MODES, type QueueEntry, type QueueMode, type QueueStatus, ratingWindow } from "@ygo/shared";
+import {
+  type ActionError,
+  commanderQueueSize,
+  findPairs,
+  parseQueueMode,
+  QUEUE_MODES,
+  type QueueEntry,
+  type QueueMode,
+  type QueueStatus,
+  ratingWindow,
+} from "@ygo/shared";
 import type { Redis } from "ioredis";
+import { ratingIn } from "../matches/ratings.ts";
 
 // Retire deux joueurs de la file uniquement s'ils y sont encore tous les deux (atomique).
 const TAKE_PAIR = `
@@ -11,16 +22,34 @@ if redis.call('ZSCORE', KEYS[1], ARGV[1]) and redis.call('ZSCORE', KEYS[1], ARGV
 end
 return 0`;
 
+// Retire un groupe de joueurs (Commander) uniquement s'ils y sont encore tous (atomique).
+const TAKE_GROUP = `
+for i = 1, #ARGV do
+  if not redis.call('ZSCORE', KEYS[1], ARGV[i]) then return 0 end
+end
+for i = 1, #ARGV do
+  redis.call('ZREM', KEYS[1], ARGV[i])
+  redis.call('HDEL', KEYS[2], ARGV[i])
+end
+return 1`;
+
 const LAST_OPPONENT_TTL_S = 60 * 60;
+
+/** File par défaut : Yu-Gi-Oh! Standard classé. */
+export const DEFAULT_MODE: QueueMode = "YGO_STANDARD:RANKED";
+const slug = (mode: QueueMode) => mode.toLowerCase().replace(":", "-");
 
 export type JoinResult = { ok: true; status: QueueStatus } | { ok: false; error: ActionError; until?: string };
 
+/** Joueurs à réunir dans un même match, et la file dont ils viennent. */
+export type QueueMatch = { players: string[]; mode: QueueMode };
+
 /**
- * Files d'attente du matchmaking dans Redis, une par mode (classé / non classé) :
- * - `<mode>:queue` (sorted set) : userId → cote
+ * Files d'attente du matchmaking dans Redis, une par mode (Yu-Gi-Oh! classé / non classé, Commander à 2, 3, 4) :
+ * - `<mode>:queue` (sorted set) : userId → cote (Yu-Gi-Oh!) ou heure d'arrivée (Commander, premier arrivé premier servi)
  * - `<mode>:joined` (hash) : userId → horodatage d'entrée
- * - `last:<userId>` : dernier adversaire (pour éviter les rematchs immédiats)
- * Un joueur n'est jamais dans les deux files à la fois.
+ * - `last:<userId>` : dernier adversaire (pour éviter les rematchs immédiats en Yu-Gi-Oh!)
+ * Un joueur n'est jamais dans deux files à la fois.
  */
 export class MatchmakingQueue {
   private readonly keys;
@@ -30,20 +59,20 @@ export class MatchmakingQueue {
     prefix: string,
   ) {
     this.keys = {
-      // Le mode classé garde les clés d'origine (files en cours conservées lors d'une mise à jour).
-      queue: (mode: QueueMode) => (mode === "RANKED" ? `${prefix}:mm:queue` : `${prefix}:mm:unranked:queue`),
-      joined: (mode: QueueMode) => (mode === "RANKED" ? `${prefix}:mm:joined` : `${prefix}:mm:unranked:joined`),
+      // La file classée de Yu-Gi-Oh! Standard garde ses clés d'origine (file en cours conservée lors d'une mise à jour).
+      queue: (mode: QueueMode) => (mode === DEFAULT_MODE ? `${prefix}:mm:queue` : `${prefix}:mm:${slug(mode)}:queue`),
+      joined: (mode: QueueMode) => (mode === DEFAULT_MODE ? `${prefix}:mm:joined` : `${prefix}:mm:${slug(mode)}:joined`),
       lock: `${prefix}:mm:lock`,
       last: (userId: string) => `${prefix}:mm:last:${userId}`,
     };
   }
 
-  async join(userId: string, activeMatchId: string | null, mode: QueueMode = "RANKED"): Promise<JoinResult> {
+  async join(userId: string, activeMatchId: string | null, mode: QueueMode = DEFAULT_MODE): Promise<JoinResult> {
     if (activeMatchId) return { ok: false, error: "IN_MATCH" };
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, emailVerified: true, banned: true, banExpires: true, rating: true, queueBanUntil: true },
+      select: { username: true, emailVerified: true, banned: true, banExpires: true, queueBanUntil: true },
     });
     const suspended = user?.banned && (!user.banExpires || user.banExpires > new Date());
     if (!user || suspended) return { ok: false, error: "UNAUTHORIZED" };
@@ -52,13 +81,14 @@ export class MatchmakingQueue {
       return { ok: false, error: "QUEUE_COOLDOWN", until: user.queueBanUntil.toISOString() };
     }
 
-    const other: QueueMode = mode === "RANKED" ? "UNRANKED" : "RANKED";
-    await this.redis
-      .multi()
-      .zrem(this.keys.queue(other), userId)
-      .hdel(this.keys.joined(other), userId)
-      .zadd(this.keys.queue(mode), "NX", user.rating, userId)
-      .hsetnx(this.keys.joined(mode), userId, Date.now())
+    // Appariement par la cote du format de la file.
+    const { rating } = await ratingIn(prisma, userId, parseQueueMode(mode).format);
+    const multi = this.redis.multi();
+    for (const other of QUEUE_MODES) if (other !== mode) multi.zrem(this.keys.queue(other), userId).hdel(this.keys.joined(other), userId);
+    const now = Date.now();
+    await multi
+      .zadd(this.keys.queue(mode), "NX", commanderQueueSize(mode) ? now : rating, userId)
+      .hsetnx(this.keys.joined(mode), userId, now)
       .exec();
     return { ok: true, status: await this.status(userId) };
   }
@@ -75,27 +105,47 @@ export class MatchmakingQueue {
       const joinedAt = await this.redis.hget(this.keys.joined(mode), userId);
       if (!joinedAt) continue;
       const since = Number(joinedAt);
-      return { inQueue: true, mode, since: new Date(since).toISOString(), window: ratingWindow(Date.now() - since) };
+      const window = commanderQueueSize(mode) ? 0 : ratingWindow(Date.now() - since);
+      const waiting = await this.redis.zcard(this.keys.queue(mode));
+      return { inQueue: true, mode, since: new Date(since).toISOString(), window, waiting };
     }
     return { inQueue: false };
   }
 
+  /** Joueurs présents dans une file (pour leur envoyer le nombre de joueurs en attente). */
+  async members(mode: QueueMode) {
+    return this.redis.zrange(this.keys.queue(mode), 0, -1);
+  }
+
   /**
-   * Un tick de matchmaking : calcule les paires et retire atomiquement chaque paire de la file.
-   * Un verrou Redis garantit qu'un seul process apparie à la fois.
+   * Un tick de matchmaking : forme les paires (Yu-Gi-Oh!, par cote) et les groupes complets (Commander,
+   * par ordre d'arrivée), et les retire atomiquement des files. Un verrou Redis garantit qu'un seul process apparie à la fois.
    */
-  async takePairs(lockMs: number): Promise<[string, string, QueueMode][]> {
+  async takeMatches(lockMs: number): Promise<QueueMatch[]> {
     const locked = await this.redis.set(this.keys.lock, "1", "PX", lockMs, "NX");
     if (!locked) return [];
     try {
-      const taken: [string, string, QueueMode][] = [];
+      const taken: QueueMatch[] = [];
       for (const mode of QUEUE_MODES) {
-        for (const [a, b] of await this.pairsFor(mode)) taken.push([a, b, mode]);
+        const size = commanderQueueSize(mode);
+        if (size) for (const players of await this.groupsFor(mode, size)) taken.push({ players, mode });
+        else for (const [a, b] of await this.pairsFor(mode)) taken.push({ players: [a, b], mode });
       }
       return taken;
     } finally {
       await this.redis.del(this.keys.lock);
     }
+  }
+
+  private async groupsFor(mode: QueueMode, size: number): Promise<string[][]> {
+    const waiting = await this.redis.zrange(this.keys.queue(mode), 0, -1); // par heure d'arrivée
+    const taken: string[][] = [];
+    for (let i = 0; i + size <= waiting.length; i += size) {
+      const group = waiting.slice(i, i + size);
+      const ok = await this.redis.eval(TAKE_GROUP, 2, this.keys.queue(mode), this.keys.joined(mode), ...group);
+      if (ok === 1) taken.push(group);
+    }
+    return taken;
   }
 
   private async pairsFor(mode: QueueMode): Promise<[string, string][]> {
@@ -132,12 +182,11 @@ export class MatchmakingQueue {
   }
 
   /** Remet un joueur en file (si la création du match a échoué). */
-  async requeue(userId: string, joinedAt: number, mode: QueueMode = "RANKED") {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { rating: true } });
-    if (!user) return;
+  async requeue(userId: string, joinedAt: number, mode: QueueMode = DEFAULT_MODE) {
+    const { rating } = await ratingIn(prisma, userId, parseQueueMode(mode).format);
     await this.redis
       .multi()
-      .zadd(this.keys.queue(mode), user.rating, userId)
+      .zadd(this.keys.queue(mode), commanderQueueSize(mode) ? joinedAt : rating, userId)
       .hset(this.keys.joined(mode), userId, joinedAt)
       .exec();
   }

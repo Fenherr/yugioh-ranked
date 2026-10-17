@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@ygo/db";
-import { PLACEMENT_MATCHES, TIERS, type TierName, tierFor } from "@ygo/shared";
+import { type DuelFormatId, type FormatId, PLACEMENT_MATCHES, TIERS, type TierName, tierFor } from "@ygo/shared";
 import { connection } from "next/server";
 import { cache } from "react";
 
@@ -30,10 +30,10 @@ function tierBounds(tier: TierName) {
 }
 
 /**
- * Classement des joueurs ayant terminé leurs matchs de placement. Le rang est global
- * (il ne change pas quand on filtre par palier).
+ * Classement d'un format : joueurs ayant terminé leurs matchs de placement dans ce format. Le rang est global
+ * au format (il ne change pas quand on filtre par palier).
  */
-export async function getLeaderboard(page: number, tier: TierName | null) {
+export async function getLeaderboard(format: DuelFormatId, page: number, tier: TierName | null) {
   await connection(); // dépend de l'heure (suspensions expirées) : rendu à la requête
   const bounds = tier ? tierBounds(tier) : null;
   const min = bounds && Number.isFinite(bounds.min) ? bounds.min : -1e9;
@@ -45,21 +45,21 @@ export async function getLeaderboard(page: number, tier: TierName | null) {
       { rank: bigint; username: string; displayUsername: string | null; image: string | null; rating: number; wins: number; losses: number; matchesPlayed: number }[]
     >`
       SELECT * FROM (
-        SELECT username, "displayUsername", image, rating, wins, losses, "matchesPlayed",
-               RANK() OVER (ORDER BY rating DESC) AS rank
-        FROM "user"
-        WHERE "matchesPlayed" >= ${PLACEMENT_MATCHES} AND username IS NOT NULL
-          AND (COALESCE(banned, false) = false OR "banExpires" < now())
+        SELECT u.username, u."displayUsername", u.image, r.rating, r.wins, r.losses, r."matchesPlayed",
+               RANK() OVER (ORDER BY r.rating DESC) AS rank
+        FROM player_rating r JOIN "user" u ON u.id = r."userId"
+        WHERE r.format = ${format}::"MatchFormat" AND r."matchesPlayed" >= ${PLACEMENT_MATCHES} AND u.username IS NOT NULL
+          AND (COALESCE(u.banned, false) = false OR u."banExpires" < now())
       ) ranked
       WHERE rating >= ${min} AND rating < ${max}
       ORDER BY rank, username
       LIMIT ${LEADERBOARD_PAGE_SIZE} OFFSET ${offset}`,
-    prisma.user.count({
+    prisma.playerRating.count({
       where: {
+        format,
         matchesPlayed: { gte: PLACEMENT_MATCHES },
-        username: { not: null },
-        ...notBanned(),
         rating: { gte: min, lt: max },
+        user: { username: { not: null }, ...notBanned() },
       },
     }),
   ]);
@@ -82,15 +82,30 @@ export async function getLeaderboard(page: number, tier: TierName | null) {
   };
 }
 
-/** Rang global d'un joueur (null s'il est encore en placement). */
-export async function getRank(user: { rating: number; matchesPlayed: number }) {
+/** Rang d'un joueur dans un format (null s'il y est encore en placement). */
+export async function getRank(format: DuelFormatId, user: { rating: number; matchesPlayed: number }) {
   if (user.matchesPlayed < PLACEMENT_MATCHES) return null;
   await connection();
-  const above = await prisma.user.count({
-    where: { matchesPlayed: { gte: PLACEMENT_MATCHES }, ...notBanned(), rating: { gt: user.rating } },
+  const above = await prisma.playerRating.count({
+    where: { format, matchesPlayed: { gte: PLACEMENT_MATCHES }, rating: { gt: user.rating }, user: notBanned() },
   });
   return above + 1;
 }
+
+const FRESH = { rating: 1500, ratingDeviation: 350, matchesPlayed: 0, wins: 0, losses: 0 };
+
+/** Cote, statistiques, palier et rang d'un joueur dans un format (valeurs de départ s'il n'y a jamais joué). */
+export async function getFormatStats(userId: string, format: DuelFormatId) {
+  await connection();
+  const row = await prisma.playerRating.findUnique({
+    where: { userId_format: { userId, format } },
+    select: { rating: true, ratingDeviation: true, matchesPlayed: true, wins: true, losses: true },
+  });
+  const stats = row ?? FRESH;
+  return { ...stats, tier: tierFor(stats.rating, stats.matchesPlayed), rank: await getRank(format, stats) };
+}
+
+export type FormatStats = Awaited<ReturnType<typeof getFormatStats>>;
 
 /** Profil public d'un joueur (mémorisé le temps d'une requête : titre de page + contenu). */
 export const getProfile = cache(async (username: string) => {
@@ -102,11 +117,6 @@ export const getProfile = cache(async (username: string) => {
       username: true,
       displayUsername: true,
       image: true,
-      rating: true,
-      ratingDeviation: true,
-      matchesPlayed: true,
-      wins: true,
-      losses: true,
       createdAt: true,
       banned: true,
       banExpires: true,
@@ -118,9 +128,7 @@ export const getProfile = cache(async (username: string) => {
     ...user,
     username: user.username,
     displayName: user.displayUsername ?? user.username,
-    tier: tierFor(user.rating, user.matchesPlayed),
     suspended: Boolean(user.banned) && (!user.banExpires || user.banExpires > new Date()),
-    rank: await getRank(user),
   };
 });
 
@@ -133,10 +141,10 @@ export type DiceStats = {
   doubleLosses: number;
 };
 
-/** Statistiques calculées sur les matchs classés terminés (avec vainqueur) où le dé a été renseigné. */
-export async function getDiceStats(userId: string): Promise<DiceStats> {
+/** Statistiques calculées sur les matchs classés terminés d'un format (avec vainqueur) où le dé a été renseigné. */
+export async function getDiceStats(userId: string, format: DuelFormatId = "YGO_STANDARD"): Promise<DiceStats> {
   const matches = await prisma.match.findMany({
-    where: { status: "COMPLETED", ranked: true, OR: [{ player1Id: userId }, { player2Id: userId }] },
+    where: { status: "COMPLETED", ranked: true, format, OR: [{ player1Id: userId }, { player2Id: userId }] },
     select: { player1Id: true, outcome: true, diceWinnerId: true },
   });
   const stats: DiceStats = { diceWon: { wins: 0, played: 0 }, diceLost: { wins: 0, played: 0 }, doubleLosses: 0 };
@@ -156,10 +164,10 @@ export async function getDiceStats(userId: string): Promise<DiceStats> {
 
 export type RatingPoint = { date: string; rating: number; delta: number; opponent: string; result: MatchResult };
 
-/** Évolution de la cote : un point par match classé depuis `since` (début de saison). */
-export async function getRatingHistory(userId: string, since?: Date): Promise<RatingPoint[]> {
+/** Évolution de la cote dans un format : un point par match classé depuis `since` (début de saison). */
+export async function getRatingHistory(userId: string, format: DuelFormatId, since?: Date): Promise<RatingPoint[]> {
   const changes = await prisma.ratingChange.findMany({
-    where: { userId, ...(since && { createdAt: { gte: since } }) },
+    where: { userId, match: { format }, ...(since && { createdAt: { gte: since } }) },
     orderBy: { createdAt: "asc" },
     select: {
       createdAt: true,
@@ -180,7 +188,8 @@ export async function getRatingHistory(userId: string, since?: Date): Promise<Ra
   });
 }
 
-export type MatchResult = "WIN" | "LOSS" | "DOUBLE_LOSS" | "CANCELLED" | "DISPUTED";
+/** `DRAW` : partie nulle de Commander. */
+export type MatchResult = "WIN" | "LOSS" | "DOUBLE_LOSS" | "DRAW" | "CANCELLED" | "DISPUTED";
 
 const playerSelect = { select: { id: true, username: true, displayUsername: true } } as const;
 const matchSelect = {
@@ -195,6 +204,10 @@ const matchSelect = {
   player1Id: true,
   player1: playerSelect,
   player2: playerSelect,
+  game: true,
+  format: true,
+  winnerId: true,
+  seats: { orderBy: { seat: "asc" }, select: { user: playerSelect } },
 } as const;
 
 type MatchRow = {
@@ -209,30 +222,50 @@ type MatchRow = {
   player1Id: string;
   player1: { id: string; username: string | null; displayUsername: string | null };
   player2: { id: string; username: string | null; displayUsername: string | null };
+  format: FormatId;
+  winnerId: string | null;
+  seats: { user: { id: string; username: string | null; displayUsername: string | null } }[];
 };
 
+const nameOf = (user: { username: string | null; displayUsername: string | null }) => ({
+  username: user.username,
+  displayName: user.displayUsername ?? user.username ?? "?",
+});
+
 function summarize(match: MatchRow, userId: string) {
+  // Commander : vainqueur, partie nulle ou défaite ; adversaires = tous les autres joueurs de la partie.
+  if (match.format === "MTG_COMMANDER") {
+    const opponents = match.seats.filter((s) => s.user.id !== userId).map((s) => nameOf(s.user));
+    const result: MatchResult =
+      match.status === "CANCELLED"
+        ? "CANCELLED"
+        : match.status === "DISPUTED"
+          ? "DISPUTED"
+          : match.winnerId === null
+            ? "DRAW"
+            : match.winnerId === userId
+              ? "WIN"
+              : "LOSS";
+    return { result, opponent: opponents[0] ?? { username: null, displayName: "?" }, opponents };
+  }
   const isP1 = match.player1Id === userId;
-  const opponent = isP1 ? match.player2 : match.player1;
+  const opponent = nameOf(isP1 ? match.player2 : match.player1);
   let result: MatchResult;
   if (match.status === "CANCELLED") result = "CANCELLED";
   else if (match.status === "DISPUTED") result = "DISPUTED";
   else if (match.outcome === "DOUBLE_LOSS") result = "DOUBLE_LOSS";
   else result = (match.outcome === "P1_WIN") === isP1 ? "WIN" : "LOSS";
-  return {
-    result,
-    opponent: {
-      username: opponent.username,
-      displayName: opponent.displayUsername ?? opponent.username ?? "?",
-    },
-  };
+  return { result, opponent, opponents: [opponent] };
 }
 
 export type HistoryEntry = {
   id: string;
   date: string;
   result: MatchResult;
+  format: FormatId;
   opponent: { username: string | null; displayName: string };
+  /** Tous les adversaires (un seul en Yu-Gi-Oh!, jusqu'à trois en Commander). */
+  opponents: { username: string | null; displayName: string }[];
   score: string | null;
   conceded: boolean;
   cancelReason: string | null;
@@ -245,7 +278,7 @@ export type HistoryEntry = {
 export async function getMatchHistory(userId: string, page: number) {
   const where = {
     status: { in: ["COMPLETED", "CANCELLED", "DISPUTED"] as ("COMPLETED" | "CANCELLED" | "DISPUTED")[] },
-    OR: [{ player1Id: userId }, { player2Id: userId }],
+    seats: { some: { userId } },
   };
   const [total, matches] = await Promise.all([
     prisma.match.count({ where }),
@@ -262,13 +295,15 @@ export async function getMatchHistory(userId: string, page: number) {
     total,
     pages: Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE)),
     entries: matches.map((m): HistoryEntry => {
-      const { result, opponent } = summarize(m, userId);
+      const { result, opponent, opponents } = summarize(m, userId);
       const change = m.ratingChanges[0];
       return {
         id: m.id,
         date: m.createdAt.toISOString(),
         result,
+        format: m.format,
         opponent,
+        opponents,
         score: m.score,
         conceded: m.conceded,
         cancelReason: m.cancelReason,
@@ -309,4 +344,14 @@ export async function canViewDetails(profile: { id: string; profilePrivate: bool
     },
   });
   return friendship > 0;
+}
+
+/** Parties de Commander terminées (avec vainqueur ou nulles) et victoires d'un joueur. */
+export async function getCommanderStats(userId: string) {
+  const where = { format: "MTG_COMMANDER" as const, status: "COMPLETED" as const, seats: { some: { userId } } };
+  const [played, wins] = await Promise.all([
+    prisma.match.count({ where }),
+    prisma.match.count({ where: { ...where, winnerId: userId } }),
+  ]);
+  return { played, wins };
 }

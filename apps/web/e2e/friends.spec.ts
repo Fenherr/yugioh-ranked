@@ -37,13 +37,14 @@ test("amis : demande, présence, messages privés, défi, regarder le match d'un
   await expect(friendRow(p1, "testeur2")).toContainText("En ligne");
   await expect(friendRow(p2, "testeur1")).toContainText("En ligne");
 
-  // Messages privés : non lus chez le destinataire, puis conversation.
+  // Messages privés : notification chez le destinataire (panneau fermé), qui ouvre la conversation d'un clic.
+  await panel(p2).getByRole("button", { name: "Fermer" }).click();
+  await expect(panel(p2)).toHaveCount(0);
   await friendRow(p1, "testeur2").getByRole("button", { name: "Discuter avec testeur2" }).click();
   await panel(p1).getByLabel("Votre message").fill("Salut, un duel ?");
   await panel(p1).getByLabel("Votre message").press("Enter");
   await expect(panel(p1).getByRole("log")).toContainText("Salut, un duel ?");
-  await expect(friendRow(p2, "testeur1").getByRole("button", { name: "Discuter avec testeur1" })).toContainText("1");
-  await friendRow(p2, "testeur1").getByRole("button", { name: "Discuter avec testeur1" }).click();
+  await p2.getByRole("button", { name: /Message de testeur1/ }).click();
   await expect(panel(p2).getByRole("log")).toContainText("Salut, un duel ?");
   await panel(p2).getByLabel("Votre message").fill("Avec plaisir !");
   await panel(p2).getByLabel("Votre message").press("Enter");
